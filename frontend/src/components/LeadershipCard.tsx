@@ -120,7 +120,7 @@ export default function LeadershipCard({ symbol, market }: { symbol: string; mar
                   <div className="mb-1 text-xs font-medium text-accent-fg">Introduction</div>
                   <p className="text-sm leading-relaxed text-fg/90">{b.introduction}</p>
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-4 @md:grid-cols-2">
                   {b.achievements.length > 0 && (
                     <div>
                       <div className="mb-1.5 text-xs font-semibold tracking-wide text-up uppercase">Achievements</div>
@@ -165,7 +165,7 @@ export default function LeadershipCard({ symbol, market }: { symbol: string; mar
                   <span className="text-xs font-medium text-muted">Governance risk (1 low – 10 high)</span>
                   {data.governance_as_of && <span className="text-[12px] text-faint">ISS · {data.governance_as_of}</span>}
                 </div>
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid gap-2 @md:grid-cols-2">
                   {data.governance.map((g) => (
                     <div key={g.key} className="flex items-center gap-2">
                       <span className="w-28 shrink-0 text-xs text-muted">{g.label}</span>

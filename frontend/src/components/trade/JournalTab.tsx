@@ -142,7 +142,7 @@ export default function JournalTab({
     <div className="space-y-6">
       <div className="grid gap-6 xl:grid-cols-[360px_minmax(0,1fr)]">
         <Card>
-          <CardHeader title="Log a trade" icon="plus" />
+          <CardHeader title="Log a trade" description="Record a trade with its entry, stop and target so you can track it and review it later" icon="plus" />
           <CardBody className="space-y-3">
             <div className="flex items-center gap-2">
               <Segmented

@@ -6,6 +6,7 @@ import { errorMessage, num, pct } from '../lib/format'
 import { PERIODS } from '../lib/options'
 import type { Candle } from './CandleChart'
 import { Segmented, Skeleton } from './ui'
+import { getJSON, setJSON } from '../lib/storage'
 
 // The candlestick library only loads once someone switches to candles.
 const CandleChart = lazy(() => import('./CandleChart'))
@@ -33,20 +34,10 @@ interface Prefs {
 
 function loadPrefs(): Prefs {
   const fallback: Prefs = { mode: 'line', interval: 'auto', averages: [20, 50] }
-  try {
-    return { ...fallback, ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') }
-  } catch {
-    return fallback
-  }
+  return { ...fallback, ...getJSON<Partial<Prefs>>(PREFS_KEY) }
 }
 
-function savePrefs(prefs: Prefs) {
-  try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs))
-  } catch {
-    // storage unavailable (private mode) - the choice just isn't remembered
-  }
-}
+const savePrefs = (prefs: Prefs) => setJSON(PREFS_KEY, prefs)
 
 /** History rows differ slightly by source ("Date" / "date" / "Datetime"),
  * so the date and OHLC columns are looked up by name. */
@@ -109,6 +100,22 @@ export default function PriceChart({ symbol, market }: { symbol: string; market:
     if (points.length < 2) return null
     const first = points[0].close
     return ((points[points.length - 1].close - first) / first) * 100
+  }, [points])
+
+  // Period high / low and the deepest fall from a running peak (in the shown range).
+  const range = useMemo(() => {
+    if (points.length < 2) return null
+    let high = -Infinity
+    let low = Infinity
+    let peak = -Infinity
+    let drawdown = 0
+    for (const p of points) {
+      high = Math.max(high, p.close)
+      low = Math.min(low, p.close)
+      peak = Math.max(peak, p.close)
+      drawdown = Math.min(drawdown, (p.close / peak - 1) * 100)
+    }
+    return { high, low, drawdown }
   }, [points])
 
   const up = (change ?? 0) >= 0
@@ -216,6 +223,19 @@ export default function PriceChart({ symbol, market }: { symbol: string; market:
           </ResponsiveContainer>
         )}
       </div>
+      {range && (
+        <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted">
+          <span>
+            High <span className="tabular font-semibold text-fg">{num(range.high)}</span>
+          </span>
+          <span>
+            Low <span className="tabular font-semibold text-fg">{num(range.low)}</span>
+          </span>
+          <span title="The deepest fall from a high within this period (closing prices)">
+            Max drawdown <span className="tabular font-semibold text-down">{pct(range.drawdown, 1)}</span>
+          </span>
+        </div>
+      )}
       {candleMode && (
         <p className="mt-1.5 text-[12px] text-faint">
           Scroll to zoom, drag to pan, hover a candle for open / high / low / close. A moving average appears once the

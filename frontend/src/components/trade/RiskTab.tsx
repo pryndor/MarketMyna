@@ -128,7 +128,7 @@ export default function RiskTab({ onStatus }: { onStatus?: (s: RiskStatus) => vo
         </Card>
 
         <Card className="overflow-hidden">
-          <CardHeader title="Open positions" />
+          <CardHeader title="Open positions" description="Your open trades from the Journal with live profit or loss and the risk to each stop" />
           {risk.positions.length === 0 ? (
             <EmptyState icon="portfolio" title="No open trades" description="Open trades from the Journal show here with live P&L." />
           ) : (

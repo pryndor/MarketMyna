@@ -12,7 +12,7 @@ import {
 } from '../api/portfolio'
 import { toast } from '../lib/toast'
 import { cx } from '../lib/cx'
-import { errorMessage, num, pct } from '../lib/format'
+import { errorMessage, inr, num, pct } from '../lib/format'
 import InsightLoader from './InsightLoader'
 import { ordinal } from './SipDays'
 import { Button, Card, CardBody, CardHeader, Icon } from './ui'
@@ -20,9 +20,6 @@ import { Button, Card, CardBody, CardHeader, Icon } from './ui'
 // Mutual fund side of a portfolio: personal XIRR per fund, best SIP day and the
 // dip check (src/services/mf_lumpsum.py): neutral "dip check" wording with the
 // numbers, never "lumpsum opportunity" (src/core/compliance.py).
-
-const inr = (v: number | null | undefined) =>
-  v == null ? '—' : `₹${v.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
 
 function levelLabel(f: FundRow): { text: string; className: string } | null {
   const l = f.lumpsum
@@ -271,7 +268,6 @@ function FundDetail({
     </div>
   )
 }
-
 
 function LevelChips({ choices, selected, onChange }: { choices: number[]; selected: number[]; onChange: (next: number[]) => void }) {
   return (

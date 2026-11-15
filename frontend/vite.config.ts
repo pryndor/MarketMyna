@@ -19,6 +19,12 @@ export default defineConfig({
         target: process.env.MARKETMYNA_API ?? 'http://127.0.0.1:8001',
         changeOrigin: true,
       },
+      // Shared card links: the API renders /s/<token> (Caddy rewrites it the same way).
+      '/s/': {
+        target: process.env.STOCKPULSE_API ?? 'http://127.0.0.1:8001',
+        changeOrigin: false,
+        rewrite: (path) => `/api/public/page${path}`,
+      },
     },
   },
 })

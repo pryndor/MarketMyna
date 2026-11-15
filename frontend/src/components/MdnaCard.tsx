@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getMdnaSummary, type MdnaSummary } from '../api/stocks'
 import { errorMessage } from '../lib/format'
 import { MiniMarkdown } from './FinancialStatements'
@@ -9,21 +9,28 @@ export default function MdnaCard({ symbol }: { symbol: string }) {
   const [data, setData] = useState<MdnaSummary | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  // The stock on screen now: a summary that arrives after the user moved to
+  // another stock is dropped instead of shown under the wrong name.
+  const current = useRef(symbol)
 
   useEffect(() => {
+    current.current = symbol
     setData(null)
     setError(null)
+    setLoading(false)
   }, [symbol])
 
   async function run() {
+    const asked = symbol
     setLoading(true)
     setError(null)
     try {
-      setData(await getMdnaSummary(symbol))
+      const d = await getMdnaSummary(asked)
+      if (current.current === asked) setData(d)
     } catch (err) {
-      setError(errorMessage(err))
+      if (current.current === asked) setError(errorMessage(err))
     } finally {
-      setLoading(false)
+      if (current.current === asked) setLoading(false)
     }
   }
 

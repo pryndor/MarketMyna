@@ -3,7 +3,7 @@ import { SipDayCard } from './SipDays'
 import SipGoal from './SipGoal'
 import { getFundSip, type SipParams, type SipResult } from '../api/listings'
 import { cx } from '../lib/cx'
-import { errorMessage, pct } from '../lib/format'
+import { errorMessage, inr, pct } from '../lib/format'
 import { Field, Input, Segmented, Skeleton } from './ui'
 
 const YEARS = [
@@ -12,11 +12,6 @@ const YEARS = [
   { value: '5', label: '5Y' },
   { value: '10', label: '10Y' },
 ]
-
-function inr(v: number | null | undefined): string {
-  if (v == null || !Number.isFinite(v)) return '—'
-  return v.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })
-}
 
 function NumberField({ label, value, onChange, min, max, step }: {
   label: string; value: number; onChange: (v: number) => void; min: number; max: number; step?: number

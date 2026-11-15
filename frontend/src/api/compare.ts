@@ -141,11 +141,14 @@ export async function getDividends(symbol: string, market: string): Promise<Divi
 }
 
 export interface ValuationMultiple {
-  key: 'pe' | 'pb' | 'ps'
+  key: 'pe' | 'pb' | 'ps' | 'dividend_yield' | 'distribution_yield'
   label: string
   value: number | null
   sector_median: number | null
   ratio: number | null
+  /** own_history: against its own 5-year average; peers_yield: a trust's yield against other trusts */
+  basis?: 'own_history' | 'peers_yield'
+  note?: string | null
 }
 
 export interface Valuation {
@@ -160,6 +163,15 @@ export interface Valuation {
   position?: number | null
   zone?: 'below' | 'in_line' | 'above' | null
   bands?: { below: number; above: number }
+  /** Ratios worked out from the company's own filings. */
+  from_filings?: boolean
+  /** REITs and InvITs: their payouts (from the exchange's corporate actions). */
+  trust?: {
+    kind: string
+    trailing: { total: number; count: number; new: boolean; parts: Partial<Record<PayoutPart, number>> }
+    payouts: { ex_date: string; total: number; parts: Partial<Record<PayoutPart, number>> }[]
+    note: string
+  }
   garp?: {
     peg: number | null
     earnings_growth: number | null
@@ -170,6 +182,8 @@ export interface Valuation {
     missing?: number
   }
 }
+
+export type PayoutPart = 'interest' | 'dividend' | 'capital' | 'other'
 
 /** Valuation meter: the stock's multiples against its sector median (src/services/valuation.py). */
 export async function getValuation(symbol: string, market: string): Promise<Valuation> {

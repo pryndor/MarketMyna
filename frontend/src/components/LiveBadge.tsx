@@ -8,6 +8,8 @@ export default function LiveBadge({ status }: { status: LiveStatus }) {
   const markets = Object.values(status.markets)
   if (!markets.length) return null
   // Open by the clock, but no trade for an hour: a holiday or a halt.
+  // Reads the clock on purpose: the badge re-renders on every live tick.
+  // oxlint-disable-next-line react/purity
   const quiet = (m: (typeof markets)[number]) => m.last_trade != null && Date.now() / 1000 - m.last_trade > 3600
   const open = markets.some((m) => m.open && !quiet(m))
   const holiday = !open && markets.some((m) => m.open && quiet(m))

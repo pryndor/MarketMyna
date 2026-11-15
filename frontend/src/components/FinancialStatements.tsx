@@ -181,7 +181,7 @@ function StatementPanel({ data, which }: { data: Financials; which: StatementKey
   return (
     <div className="space-y-5">
       {metrics.length > 0 && (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 @md:grid-cols-4">
           {metrics.map((m) => (
             <div key={m.key} className="rounded-md bg-canvas px-3 py-2" title={m.hint}>
               <div className="text-[12px] text-faint">{m.label}</div>
@@ -306,7 +306,7 @@ export default function FinancialStatements({ symbol, market }: { symbol: string
             {/* ---------------------------------------------- summary */}
             <div className="space-y-4">
               <p className="text-sm leading-relaxed">{data.summary}</p>
-              <div className="grid gap-2 sm:grid-cols-3">
+              <div className="grid gap-2 @md:grid-cols-3">
                 {STATEMENTS.map((s) => (
                   <button
                     key={s.key}
@@ -424,7 +424,7 @@ function QualityPanel({ q }: { q: QualityScores }) {
         <div className="text-sm font-medium">Quality scores</div>
         <p className="text-[12px] text-faint">Classic accounting checks on the last three annual filings. They describe the filings; they are not a rating.</p>
       </div>
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid gap-3 @3xl:grid-cols-3">
         {p && (
           <ScoreBox
             title="Piotroski F-score"

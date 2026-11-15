@@ -80,7 +80,7 @@ function ProfileCard() {
 
   return (
     <Card>
-      <CardHeader title="Profile" icon="user" />
+      <CardHeader title="Profile" description="Your name, email and picture as others see them" icon="user" />
       <CardBody className="space-y-5">
         <div className="flex items-center gap-4">
           <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-accent-soft text-lg font-semibold text-accent-fg ring-1 ring-accent/30">

@@ -4,7 +4,8 @@ import { errorMessage, num } from '../lib/format'
 import SymbolSearch from './SymbolSearch'
 import { Skeleton } from './ui'
 
-function reading(overlap: number): string {
+/** One line on what an overlap figure means. */
+export function reading(overlap: number): string {
   if (overlap >= 50) return 'Heavy overlap: holding both adds little diversification.'
   if (overlap >= 25) return 'Moderate overlap: a good part of the money sits in the same companies.'
   return 'Low overlap: the two funds mostly own different companies.'

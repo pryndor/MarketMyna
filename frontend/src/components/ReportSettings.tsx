@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
+import type { BoardItem } from './CardBoard'
 import { searchListings } from '../api/listings'
 import SymbolSearch from './SymbolSearch'
 import { MARKETS, labelFor } from '../lib/options'
@@ -30,24 +31,27 @@ const HOT_MARKETS = MARKETS.filter((m) => m.value !== 'global')
 
 /** What the scheduled report contains and which language each channel
  * gets. Lives on the Scheduler page and saves with the schedule. */
-export default function ReportSettings({
+
+/** The report settings as cards for the Scheduler board: language, Smart
+ * messaging, the sections every report carries, then the settings of the
+ * sections that need more (stock ideas, funds) only while they are on, and
+ * per-stock sections. One Save for all of them lives on the page. */
+export function useReportCards({
   draft,
   options,
   onChange,
-  footer,
 }: {
-  draft: ReportDraft
+  draft: ReportDraft | null
   options: ReportOptions | null
   onChange: (patch: Partial<ReportDraft>) => void
-  footer: ReactNode
-}) {
+}): BoardItem[] {
   const section = useSection()
   const [openStock, setOpenStock] = useState<string | null>(null)
   const [fundSearch, setFundSearch] = useState('')
   const [fundNames, setFundNames] = useState<Record<string, string>>({})
 
   // Saved funds come back as bare scheme codes; look their names up once.
-  const missingNames = draft.mfCodes.filter((c) => !(c in fundNames)).join(',')
+  const missingNames = (draft?.mfCodes ?? []).filter((c) => !(c in fundNames)).join(',')
   useEffect(() => {
     if (!missingNames) return
     let cancelled = false
@@ -64,15 +68,23 @@ export default function ReportSettings({
     }
   }, [missingNames])
 
-  if (!options) {
-    return (
-      <Card>
-        <CardHeader title="Report content & delivery" icon="bell" />
-        <CardBody>
-          <Skeleton className="h-40 w-full" />
-        </CardBody>
-      </Card>
-    )
+  if (!options || !draft) {
+    return [
+      {
+        id: 'sections',
+        title: 'Report sections',
+        noRefresh: true,
+        wide: true,
+        node: (
+          <Card>
+            <CardHeader title="Report sections" description="What every report carries and how it is delivered" icon="bell" />
+            <CardBody>
+              <Skeleton className="h-40 w-full" />
+            </CardBody>
+          </Card>
+        ),
+      },
+    ]
   }
 
   const languageOptions = options.languages.map((l) => ({
@@ -102,21 +114,22 @@ export default function ReportSettings({
   }
 
   function setStock(symbol: string, sections: string[] | null) {
-    const next = { ...draft.stockSections }
+    const next = { ...draft!.stockSections }
     if (sections === null) delete next[symbol]
     else next[symbol] = sections
     onChange({ stockSections: next })
   }
 
 
-  return (
-    <Card>
-      <CardHeader
-        title="Report content & delivery"
-        description="Choose what each report contains and the language every channel receives."
-        icon="bell"
-      />
-      <CardBody className="space-y-7">
+  const cards: BoardItem[] = []
+  cards.push({
+    id: 'language',
+    title: 'Report language',
+    noRefresh: true,
+    node: (
+      <Card>
+        <CardHeader title="Report language" description="The language of each report, for every channel or one by one" icon="globe" />
+        <CardBody className="space-y-5">
         {!options.llm_configured && (
           <Alert tone="accent" title="No AI model configured">
             Reports still arrive with prices, technical, risk, fundamentals and news, and labels in the built-in languages.
@@ -125,8 +138,7 @@ export default function ReportSettings({
           </Alert>
         )}
 
-        {/* ---------------------------------------------------- language */}
-        <section className="grid gap-6 md:grid-cols-2">
+        <section className="grid gap-5 @lg:grid-cols-2">
           <Field
             label="Report language"
             hint={
@@ -174,17 +186,29 @@ export default function ReportSettings({
           </div>
         </section>
 
-        {/* ---------------------------------------------------- smart messaging */}
+        </CardBody>
+      </Card>
+    ),
+  })
+    cards.push({
+      id: 'smart',
+      title: 'Smart messaging',
+      noRefresh: true,
+      node: (
+      <Card>
+        <CardHeader title="Smart messaging" description="A short message with only the top stocks, plus the full report as a file or link" icon="chat" />
+        <CardBody className="space-y-5">
+        {(
+          <>
         <section
           className={cx(
-            'rounded-lg border px-4 py-3.5',
-            draft.smartEnabled ? 'border-accent/60 bg-accent-soft/40' : 'border-line',
+            'rounded-lg',
           )}
         >
           <Switch
             checked={draft.smartEnabled}
             onChange={(smartEnabled) => onChange({ smartEnabled })}
-            label="Smart messaging"
+            label="Use Smart messaging"
             description={
               <>
                 For long watchlists: instead of a block per stock, the message carries only today's top{' '}
@@ -199,7 +223,7 @@ export default function ReportSettings({
           />
           {draft.smartEnabled && (
             <div className="mt-4 space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 @md:grid-cols-2">
                 <Field label="Stocks in the message" hint="Ranked by today's move, levels hit, RSI extremes and volume.">
                   <Select
                     options={[3, 5, 10].map((n) => ({ value: String(n), label: `Top ${n}` }))}
@@ -225,10 +249,10 @@ export default function ReportSettings({
                   />
                 </Field>
               </div>
-              <div className="grid gap-4 sm:grid-cols-[200px_minmax(0,1fr)]">
+              <div className="grid gap-4 @lg:grid-cols-[200px_minmax(0,1fr)]">
                 <Field
                   label="Report file"
-                  hint="The key figures for every stock: market, calls, your portfolio, valuation vs sector, the AI summary, ranges and risk. News and alerts stay in the message."
+                  hint="The key figures for every stock: market, calls, your portfolio, valuation vs sector, the AI summary, ranges and risk. Stock ideas, news and alerts stay in the message."
                 >
                   <Select
                     options={[
@@ -304,11 +328,25 @@ export default function ReportSettings({
             </div>
           )}
         </section>
+          </>
+        )}
 
-        {/* ---------------------------------------------------- sections */}
+        </CardBody>
+      </Card>
+    ),
+    })
+  cards.push({
+    id: 'sections',
+    title: 'Report sections',
+    noRefresh: true,
+    wide: true,
+    node: (
+      <Card>
+        <CardHeader title="Report sections" description="What every report carries; markets for stock ideas and trending lists are picked on their section" icon="bell" />
+        <CardBody className="space-y-5">
         <section>
           <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-            <span className="text-xs font-medium text-muted">Sections in every report</span>
+            <span className="text-xs text-muted">Tick what every report carries. Markets for stock ideas and trending lists are picked right on their section.</span>
             <div className="flex gap-3 text-xs">
               <button
                 type="button"
@@ -326,23 +364,34 @@ export default function ReportSettings({
               </button>
             </div>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-2 @md:grid-cols-2 @4xl:grid-cols-3">
             {visible.map((s) => {
               const on = draft.reportSections.includes(s.id)
-              // Stocks matching your screen and Trending for investors: choose the markets right on the card.
-              const toggleIn = (list: string[], m: string) => (list.includes(m) ? list.filter((x) => x !== m) : [...list, m])
+              // Stock ideas and Trending for investors: choose the markets right on the card.
               const markets =
                 on && s.id === 'ideas' ? (
                   <InlineMarkets
                     picked={draft.ideasMarkets}
                     auto={draft.ideasMarkets.length ? null : [draft.ideasMarket]}
-                    onToggle={(m) => onChange({ ideasMarkets: toggleIn(draft.ideasMarkets, m) })}
+                    onToggle={(m) =>
+                      onChange({
+                        ideasMarkets: draft.ideasMarkets.includes(m)
+                          ? draft.ideasMarkets.filter((x) => x !== m)
+                          : [...draft.ideasMarkets, m],
+                      })
+                    }
                   />
                 ) : on && s.id === 'hot_invest' ? (
                   <InlineMarkets
                     picked={draft.hotInvestMarkets}
                     auto={draft.hotInvestMarkets.length ? null : draft.hotInvestScan}
-                    onToggle={(m) => onChange({ hotInvestMarkets: toggleIn(draft.hotInvestMarkets, m) })}
+                    onToggle={(m) =>
+                      onChange({
+                        hotInvestMarkets: draft.hotInvestMarkets.includes(m)
+                          ? draft.hotInvestMarkets.filter((x) => x !== m)
+                          : [...draft.hotInvestMarkets, m],
+                      })
+                    }
                   />
                 ) : null
               return (
@@ -353,7 +402,7 @@ export default function ReportSettings({
                     on ? 'border-accent/60 bg-accent-soft' : 'border-line hover:border-line-strong',
                   )}
                 >
-                  <label className="flex items-start gap-3 px-3 py-2.5 cursor-pointer">
+                  <label className="flex cursor-pointer items-start gap-3 px-3 py-2.5">
                     <input
                       type="checkbox"
                       checked={on}
@@ -361,7 +410,9 @@ export default function ReportSettings({
                       className="mt-0.5 h-4 w-4 accent-[var(--color-accent)]"
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-2 text-sm font-medium">{s.label}</span>
+                      <span className="flex items-center gap-2 text-sm font-medium">
+                        {s.label}
+                      </span>
                       <span className="block text-xs text-muted">
                         {s.description}
                         {s.id === 'market' && draft.smartEnabled && (
@@ -402,53 +453,25 @@ export default function ReportSettings({
           )}
         </section>
 
-        {/* ------------------------------------------ trending for investors */}
-        {visibleIds.has('hot_invest') && (
-          <HotInvestMarkets
-            draft={draft}
-            on={draft.reportSections.includes('hot_invest')}
-            onChange={(hotInvestMarkets) => onChange({ hotInvestMarkets })}
-          />
-        )}
-
-        {/* ---------------------------------------------------- ideas */}
+        </CardBody>
+      </Card>
+    ),
+  })
+  if (showIdeas && draft.reportSections.includes('ideas'))
+    cards.push({
+      id: 'ideas',
+      title: ideasLabel,
+      noRefresh: true,
+      node: (
+        <Card>
+          <CardHeader title={ideasLabel} description="How many ideas per market, and the categories to focus on" icon="search" />
+          <CardBody>
         {showIdeas && (
           <>
-        <section className={cx(!draft.reportSections.includes('ideas') && 'opacity-60')}>
-          <span className="mb-1 block text-xs font-medium text-muted">{ideasLabel}</span>
+        <section>
           <p className="mb-3 text-xs text-muted">
-            Each report lists stocks outside your watchlist that are in a steady uptrend with sound company figures,
-            in the markets and categories you pick. With an AI key set, the AI picks the ones whose figures stand out
-            and says what stands out and what to watch; it is a screen, not a buy call.
-            {!draft.reportSections.includes('ideas') && ` Turn on the "${ideasLabel}" section above to receive them.`}
+            {'Each report lists stocks outside your watchlist that are in a steady uptrend with sound company figures, in the markets and categories you pick. The AI picks the ones whose figures stand out and says what stands out and what to watch; it is a screen, not a buy call.'}
           </p>
-          <span className="mb-1.5 block text-xs font-medium text-muted">
-            Markets to scan (none selected = where most of your stocks trade
-            {draft.ideasMarkets.length ? '' : `, now ${labelFor(MARKETS, draft.ideasMarket)}`})
-          </span>
-          <div className="mb-4 flex flex-wrap gap-1.5">
-            {HOT_MARKETS.map((m) => {
-              const on = draft.ideasMarkets.includes(m.value)
-              return (
-                <button
-                  key={m.value}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() =>
-                    onChange({
-                      ideasMarkets: on ? draft.ideasMarkets.filter((x) => x !== m.value) : [...draft.ideasMarkets, m.value],
-                    })
-                  }
-                  className={cx(
-                    'rounded-full border px-3 py-1 text-xs font-medium',
-                    on ? 'border-accent bg-accent-soft text-fg' : 'border-line text-muted hover:text-fg',
-                  )}
-                >
-                  {m.label}
-                </button>
-              )
-            })}
-          </div>
           <div className="grid gap-4 sm:grid-cols-[160px]">
             <Field label="How many per market">
               <Select
@@ -486,10 +509,21 @@ export default function ReportSettings({
           </>
         )}
 
-        {/* ---------------------------------------------------- funds */}
+          </CardBody>
+        </Card>
+      ),
+    })
+  if (showFunds && draft.reportSections.includes('funds'))
+    cards.push({
+      id: 'funds',
+      title: 'Mutual funds to track',
+      noRefresh: true,
+      node: (
+      <Card>
+        <CardHeader title="Mutual funds to track" description="Funds whose NAV and returns go into every report" icon="portfolio" />
+        <CardBody className="">
         {showFunds && (
-        <section className={cx(!draft.reportSections.includes('funds') && 'opacity-60')}>
-          <span className="mb-1 block text-xs font-medium text-muted">Mutual funds to track</span>
+        <section>
           <p className="mb-3 text-xs text-muted">NAV, day change and 1-month / 1-year returns for each fund, in every report.</p>
           <SymbolSearch
             value={fundSearch}
@@ -524,9 +558,19 @@ export default function ReportSettings({
         </section>
         )}
 
-        {/* ---------------------------------------------------- per stock */}
+        </CardBody>
+      </Card>
+    ),
+    })
+  cards.push({
+    id: 'per-stock',
+    title: 'Per-stock sections',
+    noRefresh: true,
+    node: (
+      <Card>
+        <CardHeader title="Per-stock sections" description="Give one stock its own sections instead of the report-wide ones" icon="grid" />
+        <CardBody className="">
         <section>
-          <span className="mb-1 block text-xs font-medium text-muted">Per-stock sections</span>
           <p className="mb-3 text-xs text-muted">
             Give a stock its own sections, e.g. {section === 'trader' ? 'trade levels and indicators for active trades, news for event plays' : 'news and fundamentals for long-term holdings, valuation for ones you may add to'}.
             Report-wide sections (market overview, bullish / neutral / bearish list, portfolio, alerts, hot stocks) always follow the report settings above.
@@ -594,54 +638,11 @@ export default function ReportSettings({
           )}
         </section>
 
-      </CardBody>
-      {footer}
-    </Card>
-  )
-}
-
-/** Which markets "Trending for investors" scans: any number, changed any time. */
-function HotInvestMarkets({
-  draft,
-  on,
-  onChange,
-}: {
-  draft: ReportDraft
-  on: boolean
-  onChange: (markets: string[]) => void
-}) {
-  const picked = draft.hotInvestMarkets
-  const toggle = (m: string) => onChange(picked.includes(m) ? picked.filter((x) => x !== m) : [...picked, m])
-  return (
-    <section className={cx(!on && 'opacity-60')}>
-      <span className="mb-1 block text-xs font-medium text-muted">Trending for investors: markets</span>
-      <p className="mb-3 text-xs text-muted">
-        Quality stocks on a dip, earnings momentum and (India) what mutual funds added, from the largest companies of
-        the markets you pick. None picked = the markets of the stocks in your report
-        {draft.hotInvestScan.length > 0 && ` (now ${draft.hotInvestScan.map((m) => labelFor(MARKETS, m)).join(', ')})`}.
-        {!on && ' Turn on the "Trending for investors" section above to receive it.'}
-      </p>
-      <div className="flex flex-wrap gap-1.5">
-        {HOT_MARKETS.map((m) => {
-          const sel = picked.includes(m.value)
-          return (
-            <button
-              key={m.value}
-              type="button"
-              aria-pressed={sel}
-              onClick={() => toggle(m.value)}
-              className={cx(
-                'rounded-full border px-3 py-1 text-xs font-medium',
-                sel ? 'border-accent bg-accent-soft text-fg' : 'border-line text-muted hover:text-fg',
-              )}
-            >
-              {m.label}
-            </button>
-          )
-        })}
-      </div>
-    </section>
-  )
+        </CardBody>
+      </Card>
+    ),
+  })
+  return cards
 }
 
 /** Market chips on a section card: the picked markets, or (none picked) the

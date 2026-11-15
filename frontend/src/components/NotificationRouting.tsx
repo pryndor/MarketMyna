@@ -48,7 +48,7 @@ export default function NotificationRouting() {
   }
 
   return (
-    <Card className="mt-6 max-w-3xl">
+    <Card>
       <CardHeader
         title="Routing"
         description="Choose which channels receive each kind of message. All channels are on by default."

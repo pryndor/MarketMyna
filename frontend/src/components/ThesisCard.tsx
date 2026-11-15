@@ -107,7 +107,7 @@ function Editor({ initial, onSave, onCancel }: { initial: Thesis | null; onSave:
           )}
         </div>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 @md:grid-cols-3">
         <Field label="Exit if the price falls below" hint="Optional: you get a message">
           <Input type="number" min="0" step="any" value={d.exit} onChange={(e) => set({ exit: e.target.value })} />
         </Field>
@@ -254,7 +254,7 @@ export default function ThesisCard({ symbol, market }: { symbol: string; market:
               </div>
             )}
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 @md:grid-cols-2">
               {t.risks.length > 0 && (
                 <div>
                   <div className="mb-1 text-xs font-medium text-muted">Risks</div>
@@ -276,9 +276,9 @@ export default function ThesisCard({ symbol, market }: { symbol: string; market:
 
             <div className="space-y-2">
               <div className="text-xs font-medium text-muted">Update log</div>
-              <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="flex flex-col gap-2 @md:flex-row">
                 <Input value={note} maxLength={1000} placeholder="What happened? (results, management change, a competitor move…)" onChange={(e) => setNote(e.target.value)} />
-                <Select className="sm:w-40" value={impact} onChange={(e) => setImpact(e.target.value as Impact)} options={Object.entries(IMPACT).map(([value, label]) => ({ value, label }))} />
+                <Select className="@md:w-40" value={impact} onChange={(e) => setImpact(e.target.value as Impact)} options={Object.entries(IMPACT).map(([value, label]) => ({ value, label }))} />
                 <Button
                   disabled={!note.trim()}
                   loading={busy}

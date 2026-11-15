@@ -117,7 +117,7 @@ export default function PushNotifications() {
   const secure = typeof window !== 'undefined' && window.isSecureContext
 
   return (
-    <Card className="mb-6 max-w-3xl">
+    <Card>
       <CardHeader
         title="Push notifications"
         description="Get reports and alerts as system notifications from MarketMyna itself, even with the tab closed."

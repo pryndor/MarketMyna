@@ -161,7 +161,20 @@
       "macro": { "label": "Macro", "inline": "macro" },
       "countries": { "label": "Countries", "inline": "countries" },
       "commodities": { "label": "Commodities", "inline": "commodities" },
-      "oil": { "label": "Oil sensitivity", "inline": "oil sensitivity" }
-    }
-  }
+      "oil": { "label": "Oil sensitivity", "inline": "oil sensitivity" },
+      "custom": { "label": "Build your own screen", "inline": "your own screen" }
+    },
+    "more": "More"
+  },
+  "stockPage": {
+    "marketCap": "Market cap",
+    "volume": "Volume",
+    "sector": "Sector",
+    "exchange": "Exchange",
+    "range": "52-week range",
+    "chartTitle": "Price over 1 year",
+    "chartBusy": "The chart is busy right now. Please try again in a few minutes.",
+    "chartEmpty": "No price history for this listing yet."
+  },
+  "quickView": { "label": "Quick view of {{symbol}}", "close": "Close", "open": "Open full analysis", "keys": "↑ ↓ next row · Esc close" }
 }

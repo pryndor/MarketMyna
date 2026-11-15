@@ -5,6 +5,7 @@ import { compareStocks, getEtfOverlap, type CompareMetric, type CompareResult, t
 import ExportMenu from '../components/ExportMenu'
 import SymbolSearch from '../components/SymbolSearch'
 import type { ExportTable } from '../lib/exporter'
+import CardBoard from '../components/CardBoard'
 import { Alert, Card, CardBody, CardHeader, EmptyState, Icon, PageHeader, Segmented, Skeleton } from '../components/ui'
 import { cx } from '../lib/cx'
 import { compact, errorMessage, num, pct, trendClass } from '../lib/format'
@@ -140,7 +141,7 @@ export default function ComparePage() {
       ) : !data ? (
         <Skeleton className="h-96 w-full" />
       ) : (
-        <div className={cx('space-y-6 transition-opacity', loading && 'opacity-60')}>
+        <div data-shot-context={picks.map((p) => p.symbol).join(' vs ')} className={cx('space-y-6 transition-opacity', loading && 'opacity-60')}>
           {data.warnings.length > 0 && (
             <div className="space-y-1">
               {data.warnings.map((w) => (
@@ -149,6 +150,10 @@ export default function ComparePage() {
             </div>
           )}
 
+          <CardBoard
+            board="compare"
+            items={[
+              { id: 'performance', title: 'Performance', wide: true, node: (
           <Card>
             <CardHeader title="Performance" description="Growth of 100 invested at the start of the period (dividends included)" icon="analyze" />
             <CardBody>
@@ -174,7 +179,8 @@ export default function ComparePage() {
               </div>
             </CardBody>
           </Card>
-
+              ) },
+              { id: 'returns', title: 'Returns & risk', wide: true, node: (
           <Card>
             <CardHeader title="Returns & risk" description="Total return per window; risk over the selected period" />
             <div className="overflow-x-auto">
@@ -218,8 +224,8 @@ export default function ComparePage() {
               />
             </div>
           </Card>
-
-          {data.metrics.length > 0 && (
+              ) },
+              ...(data.metrics.length > 0 ? [{ id: 'fundamentals', title: 'Fundamentals', wide: true, node: (
             <Card>
               <CardHeader title="Fundamentals" description="Highlighted = best in the row. Latest reported figures." />
               <div className="overflow-x-auto">
@@ -236,9 +242,8 @@ export default function ComparePage() {
                 />
               </div>
             </Card>
-          )}
-
-          {data.correlation && data.correlation.symbols.length > 1 && (
+              ) }] : []),
+              ...(data.correlation && data.correlation.symbols.length > 1 ? [{ id: 'correlation', title: 'How they move together', node: (
             <Card>
               <CardHeader title="How they move together" description="Correlation of daily returns over the period. Near 1 = move as one; near 0 = independent." />
               <CardBody className="overflow-x-auto">
@@ -270,8 +275,10 @@ export default function ComparePage() {
                 </table>
               </CardBody>
             </Card>
-          )}
-          <EtfOverlapCard picks={picks} />
+              ) }] : []),
+              { id: 'etf-overlap', title: 'ETF holdings overlap', node: <EtfOverlapCard picks={picks} /> },
+            ]}
+          />
           <p className="text-xs text-faint">Data: market data feed, delayed. Past performance does not predict future returns. Not investment advice.</p>
         </div>
       )}

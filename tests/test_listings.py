@@ -216,6 +216,14 @@ class TestListingsApi:
     def test_unknown_market(self, client):
         assert client.get("/api/v1/listings", params={"market": "mars"}).status_code == 400
 
+    def test_lookup_by_market_and_symbol(self, client):
+        res = client.get("/api/v1/listings/lookup", params={"items": "india:RELIANCE.NS,india:nosuch,mars:X,india:TCS"})
+        assert res.status_code == 200
+        rows = res.json()["rows"]
+        # Keys come back as asked; the .NS suffix finds the base listing.
+        assert rows["india:RELIANCE.NS"]["symbol"] == "RELIANCE"
+        assert "india:nosuch" not in rows and "mars:X" not in rows
+
 
 def test_mixed_currency_market_cap_ranks_in_usd():
     rows = [

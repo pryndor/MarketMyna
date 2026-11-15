@@ -3,10 +3,10 @@ import { apiClient } from '../api/client'
 
 // Live prices for the rows on screen: asks the server every second (it
 // answers from a shared cache that refreshes upstream every few seconds, see
-// src/services/live_quotes.py) and merges the newest price into each row.
+// marketmyna/services/live_quotes.py) and merges the newest price into each row.
 // Funds (NAV once a day) are left alone. Pauses while the tab is hidden.
 
-type LiveQuote = {
+export type LiveQuote = {
   price: number
   change: number | null
   change_percent: number | null
@@ -41,7 +41,7 @@ type Row = {
 const POLL_MS = 1000
 const FLASH_MS = 1200
 
-const key = (market: string, symbol: string) => `${market}:${symbol.toUpperCase()}`
+const key = (market: string, symbol: string) => `${market.toLowerCase()}:${symbol.toUpperCase()}`
 
 export function useLiveQuotes<T extends Row>(rows: T[], enabled = true) {
   const [quotes, setQuotes] = useState<Record<string, LiveQuote>>({})
@@ -55,7 +55,7 @@ export function useLiveQuotes<T extends Row>(rows: T[], enabled = true) {
     const byMarket: Record<string, string[]> = {}
     for (const r of rows) {
       if (r.type === 'mf' || !r.market || !r.symbol) continue
-      ;(byMarket[r.market] ??= []).push(r.symbol)
+      ;(byMarket[r.market.toLowerCase()] ??= []).push(r.symbol)
     }
     return byMarket
   }, [rows])
@@ -140,5 +140,33 @@ export function useLiveQuotes<T extends Row>(rows: T[], enabled = true) {
     return f && f.until > Date.now() ? `flash-${f.dir}` : ''
   }
 
-  return { rows: merged, status, flash }
+  /** The newest live quote for one symbol, if any arrived. */
+  const quote = (market: string, symbol: string): LiveQuote | undefined => quotes[key(market, symbol)]
+
+  return { rows: merged, status, flash, quote }
+}
+
+/** Live prices for several lists shown side by side (one card per list):
+ * one poll for every symbol across them, and `live(row)` to merge the newest
+ * price into any row, so N cards don't mean N requests a second. */
+export function useLiveLists<T extends Row>(lists: T[][], enabled = true) {
+  const all = useMemo(() => {
+    const seenKeys = new Set<string>()
+    const out: T[] = []
+    for (const list of lists)
+      for (const r of list) {
+        const k = key(r.market, r.symbol)
+        if (!seenKeys.has(k)) {
+          seenKeys.add(k)
+          out.push(r)
+        }
+      }
+    return out
+  }, [lists])
+  const { status, flash, quote } = useLiveQuotes(all, enabled)
+  function live(r: T): T {
+    const q = r.type === 'mf' ? undefined : quote(r.market, r.symbol)
+    return q ? { ...r, price: q.price, change_percent: q.change_percent ?? r.change_percent, volume: q.volume ?? r.volume } : r
+  }
+  return { status, flash, live }
 }

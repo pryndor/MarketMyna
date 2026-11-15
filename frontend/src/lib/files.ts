@@ -1,5 +1,5 @@
 /** A file's contents as base64 (no data: prefix), for JSON uploads. */
-export function toBase64(file: File): Promise<string> {
+export function toBase64(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result).split(',', 2)[1] ?? '')

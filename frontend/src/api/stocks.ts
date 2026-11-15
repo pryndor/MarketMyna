@@ -25,6 +25,20 @@ export async function getQuote(symbol: string, market = 'us'): Promise<Quote> {
   return res.data
 }
 
+/** The price to fill a buy or sell on a date: today's live price, or that
+ * day's close (the last trading day before it on a weekend or holiday). */
+export async function getPriceOn(
+  symbol: string,
+  market: string,
+  on: string,
+): Promise<{ price: number; date: string; kind: 'live' | 'close' }> {
+  const res = await apiClient.get<{ price: number; date: string; kind: 'live' | 'close' }>(
+    `/stocks/${encodeURIComponent(symbol)}/price-on`,
+    { params: { market, on } },
+  )
+  return res.data
+}
+
 export async function getHistory(
   symbol: string,
   market = 'us',
@@ -102,6 +116,8 @@ export interface StockOverview {
     valuation_status: string | null
     health_rating: string | null
     currency: string | null
+    /** Ratios worked out from the company's own filings. */
+    from_filings?: boolean
     groups: Array<{ title: string; items: OverviewItem[] }>
   }>
   analysts: Section<{

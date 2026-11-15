@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { analyzeLink, getListings, refreshListings, type Listing, type ListingPage } from '../api/listings'
 import EnglishToggle from '../components/EnglishToggle'
 import { hasChinese, useEnglishNames } from '../lib/english'
+import QuickView from '../components/QuickView'
 import { Alert, Button, Card, EmptyState, Icon, Input, PageHeader, Segmented, Select, Skeleton, Switch } from '../components/ui'
 import { cx } from '../lib/cx'
 import { ETHICAL_BADGE } from '../lib/ethical'
@@ -201,9 +202,12 @@ export default function MarketsPage() {
     }
   }
 
-  // Every row, funds included, opens its full analysis on the Analyze page.
+  // A row opens the Quick view beside the list; funds open Analyze straight away.
+  const [quick, setQuick] = useState<Listing | null>(null)
+  const rowKey = (r: Listing) => `${r.market}:${r.type}:${r.symbol}`
   function open(row: Listing) {
-    navigate(analyzeLink(row))
+    if (row.type === 'mf') navigate(analyzeLink(row))
+    else setQuick((q) => (q && rowKey(q) === rowKey(row) ? null : row))
   }
 
   function toggleSort(key: string) {
@@ -214,6 +218,19 @@ export default function MarketsPage() {
   const isFunds = type === 'mf'
   // Prices of the rows on screen, refreshed every second (funds: NAV once a day).
   const live = useLiveQuotes(data?.rows ?? [], !isFunds)
+  const quickKey = quick ? rowKey(quick) : null
+  const quickRow = quick ? (live.rows.find((r) => rowKey(r) === quickKey) ?? quick) : null
+  const stepQuick = useCallback(
+    (delta: 1 | -1) => {
+      const rows = live.rows.filter((r) => r.type !== 'mf')
+      const i = rows.findIndex((r) => rowKey(r) === quickKey)
+      const next = rows[i + delta]
+      if (next) setQuick(next)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [live.rows, quickKey],
+  )
+  const closeQuick = useCallback(() => setQuick(null), [])
   const showMarket = market === 'all'
   const showSipColumn = isFunds || (type === 'etf' && SIP_MARKETS.includes(market))
   const columns: Column[] = [
@@ -650,7 +667,8 @@ export default function MarketsPage() {
                     <tr
                       key={`${row.market}:${row.type}:${row.symbol}`}
                       onClick={() => open(row)}
-                      className="cursor-pointer hover:bg-raised/50"
+                      aria-selected={quickKey === rowKey(row) || undefined}
+                    className={cx('cursor-pointer hover:bg-raised/50', quickKey === rowKey(row) && 'bg-accent/10 hover:bg-accent/10')}
                     >
                       <td className="px-1 py-2.5 text-center">
                         <WatchButton item={{ symbol: row.symbol, market: row.market, type: row.type, name: row.name }} />
@@ -754,6 +772,7 @@ export default function MarketsPage() {
       </Card>
         }
       />
+      {quickRow && <QuickView key={quickKey} row={quickRow} onClose={closeQuick} onStep={stepQuick} />}
     </div>
   )
 }

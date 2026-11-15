@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { analyzeStream, getAiStatus, type AgentOpinion, type Dashboard, type StreamEvent } from '../api/agent'
 import { getQuote, type Quote } from '../api/stocks'
 import TradingActivity from '../components/TradingActivity'
@@ -12,6 +13,7 @@ import ChecklistsCard from '../components/ChecklistsCard'
 import DcfCard from '../components/DcfCard'
 import EarningsCard from '../components/EarningsCard'
 import ThesisCard from '../components/ThesisCard'
+import SectorStrip from '../components/SectorStrip'
 import EstimatesCard from '../components/EstimatesCard'
 import EtfCard from '../components/EtfCard'
 import FundsHoldingCard from '../components/FundsHoldingCard'
@@ -19,13 +21,16 @@ import ValuationMeter from '../components/ValuationMeter'
 import TradeSetupCard from '../components/TradeSetupCard'
 import DividendsCard from '../components/DividendsCard'
 import SectionIndex from '../components/SectionIndex'
-import StockOverview, { loadOverview } from '../components/StockOverview'
-import SectorStrip from '../components/SectorStrip'
-import { AreaLayout, NavGroup, NavItem } from '../components/AreaNav'
+import StockOverview, { loadOverview, type OverviewPart } from '../components/StockOverview'
+import { AreaLayout, NavGroup, NavItem, OverflowTabs } from '../components/AreaNav'
+import CardBoard, { type BoardItem } from '../components/CardBoard'
+import { StockOpener, type StockRef } from '../lib/customCards'
+import { InsightActive } from '../lib/insight'
 import { FundDetails, findFund } from '../components/FundDetails'
 import SymbolSearch from '../components/SymbolSearch'
 import WatchButton from '../components/WatchButton'
 import { searchListings, type Listing } from '../api/listings'
+import { useLiveQuotes } from '../lib/liveQuotes'
 import { toast } from '../lib/toast'
 import {
   Alert,
@@ -54,6 +59,8 @@ import { compact, errorMessage, num, pct, relativeTime, signed, trendClass } fro
 import { MARKETS, MODES, labelFor } from '../lib/options'
 import { resolveSymbol } from '../lib/symbolMarket'
 import { shows, useSection, type Section } from '../lib/section'
+import { getJSON, setJSON } from '../lib/storage'
+import { ETHICAL_BADGE } from '../lib/ethical'
 
 /** What Analyze is for in each login area (null = no area chosen yet). */
 const AREA_COPY: Record<Section | 'none', { description: string; mode: string; emptyTitle: string; empty: string }> = {
@@ -61,19 +68,19 @@ const AREA_COPY: Record<Section | 'none', { description: string; mode: string; e
     description: 'Trend, momentum, support and resistance, volatility and news for short-term trades - plus an AI summary with a bullish / neutral / bearish outlook.',
     mode: 'standard',
     emptyTitle: 'Pick a symbol to check the setup',
-    empty: 'Open loads the chart and trading range instantly. Run AI adds an AI summary built on the chart, risk and news.',
+    empty: 'Open loads the chart and trading range instantly, with each part in the menu on the left. Run AI adds an AI summary built on the chart, risk and news.',
   },
   investor: {
     description: 'Business quality, valuation against peers, analyst estimates, dividends and financials for long-term holding - plus an AI view on the business.',
     mode: 'full',
     emptyTitle: 'Pick a business to research',
-    empty: 'Open loads the price, valuation and financials instantly. Run AI adds an AI view on the business, its valuation and long-term risks.',
+    empty: 'Open loads the price, valuation and financials instantly, with each part in the menu on the left. Run AI adds an AI view on the business, its valuation and long-term risks.',
   },
   none: {
     description: 'Live quote, chart, technicals, fundamentals, risk, analyst views and news for any stock - plus an optional multi-agent AI read.',
     mode: 'standard',
     emptyTitle: 'Pick a symbol to start',
-    empty: 'Open loads the price and chart instantly. Run AI also runs the AI agent pipeline and streams each stage as it finishes.',
+    empty: 'Open loads the price and chart instantly, with each part in the menu on the left. Run AI also runs the AI agent pipeline and streams each stage as it finishes.',
   },
 }
 
@@ -86,7 +93,7 @@ interface Stage {
   message?: string
 }
 
-const RECENT_KEY = 'marketmyna.recent'
+const RECENT_KEY = 'stockpulse.recent'
 
 /** Mirrors MODE_CHAINS in src/agent/orchestrator.py (specialist's strategy
  * agents are picked at run time and appear as they start). */
@@ -99,24 +106,17 @@ function plannedStages(mode: string): string[] {
 type Recent = { symbol: string; market: string; name?: string }
 
 function loadRecent(): Recent[] {
-  try {
-    // A name typed before names were matched (e.g. a fund saved as a US
-    // "symbol") can't load; no real symbol has spaces.
-    return (JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as Recent[]).filter((r) => !/\s/.test(r.symbol))
-  } catch {
-    return []
-  }
+  // A name typed before names were matched (e.g. a fund saved as a US
+  // "symbol") can't load; no real symbol has spaces.
+  const saved = getJSON<Recent[]>(RECENT_KEY)
+  return Array.isArray(saved) ? saved.filter((r) => !/\s/.test(r.symbol)) : []
 }
 
 function saveRecent(symbol: string, market: string, name?: string) {
   const previous = loadRecent()
   const known = name ?? previous.find((r) => r.symbol === symbol && r.market === market)?.name
   const next = [{ symbol, market, ...(known ? { name: known } : {}) }, ...previous.filter((r) => !(r.symbol === symbol && r.market === market))].slice(0, 12)
-  try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(next))
-  } catch {
-    // storage unavailable (private mode) - recent list is a convenience only
-  }
+  setJSON(RECENT_KEY, next)
   return next
 }
 
@@ -166,11 +166,22 @@ export default function AnalyzePage() {
   })
   const [quote, setQuote] = useState<Quote | null>(null)
   const [quoteError, setQuoteError] = useState<string | null>(null)
+  // The open stock's price ticks on the same cheap shared feed as Markets.
+  const liveRows = useMemo(
+    () => (active && !isFund(active.symbol, active.market) ? [{ symbol: active.symbol, market: active.market }] : []),
+    [active],
+  )
+  const live = useLiveQuotes(liveRows)
+  const tick = active ? live.quote(active.market, active.symbol) : undefined
+  const early = active && !quote ? tick : undefined
+  const shownQuote: Quote | null = quote
+    ? tick
+      ? { ...quote, price: tick.price, change: tick.change ?? quote.change, change_percent: tick.change_percent ?? quote.change_percent }
+      : quote
+    : early && active
+      ? { symbol: active.symbol, price: early.price, change: early.change ?? undefined, change_percent: early.change_percent ?? undefined }
+      : null
 
-  const [stages, setStages] = useState<Stage[]>([])
-  const [dashboard, setDashboard] = useState<Dashboard | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [running, setRunning] = useState(false)
   // Run AI needs a model (a key in Settings, or LLM_MODEL for a local one); null while checking.
   // Re-checked when the tab comes back into view, e.g. after adding a key in Settings.
   const [aiReady, setAiReady] = useState<boolean | null>(null)
@@ -189,6 +200,11 @@ export default function AnalyzePage() {
     }
   }, [])
   const noAi = aiReady === false
+
+  const [stages, setStages] = useState<Stage[]>([])
+  const [dashboard, setDashboard] = useState<Dashboard | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [running, setRunning] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
   // NSE <-> BSE switch: keep the old quote on screen until the new one lands,
   // so the card never collapses to skeletons and back.
@@ -338,19 +354,22 @@ export default function AnalyzePage() {
   const views = VIEWS.filter((v) => (!v.investor || investor) && !(v.noCrypto && crypto))
   const requested = params.get('tab') ?? 'summary'
   const view: ViewId = views.some((v) => v.id === requested) ? (requested as ViewId) : 'summary'
-  // Views opened so far stay mounted (hidden) so switching back is instant.
-  const [visited, setVisited] = useState<ViewId[]>([])
+  // Every view of the open stock loads together, in the background: the
+  // open view paints first, then (next tick) all the others mount hidden
+  // and fetch in parallel, so any menu click shows its view at once.
+  // Nothing here starts AI; the AI cards run only on their buttons.
   const stockKey = active ? `${active.symbol}:${active.market}` : ''
-  useEffect(() => setVisited([]), [stockKey])
+  const [warm, setWarm] = useState('')
   useEffect(() => {
-    if (!visited.includes(view)) setVisited((v) => [...v, view])
-  }, [view, visited])
+    if (!stockKey) return
+    const id = window.setTimeout(() => setWarm(stockKey), 50)
+    return () => window.clearTimeout(id)
+  }, [stockKey])
   // Warm the shared overview so Technical, Business and Analysts open at once.
   useEffect(() => {
     if (active && !isFund(active.symbol, active.market)) loadOverview(active.symbol, active.market).catch(() => {})
   }, [active])
   const areaRef = useRef<HTMLDivElement>(null)
-
   function openView(next: ViewId, on: { symbol: string; market: string } | null = active) {
     if (!on) return
     setParams(next === 'summary' ? { symbol: on.symbol, market: on.market } : { symbol: on.symbol, market: on.market, tab: next }, { replace: true })
@@ -364,20 +383,30 @@ export default function AnalyzePage() {
     switch (id) {
       case 'summary':
         return (
-          <>
-            <QuoteCard
-              symbol={sym}
-              market={mkt}
-              quote={quote}
-              error={quoteError}
-              onExchange={(next) => {
-                keepQuoteRef.current = true
-                select(next, mkt, false)
-              }}
+          <SummaryBoard
+            board={`analyze.${section ?? 'all'}.${id}`}
+            symbol={sym}
+            market={mkt}
+            quote={quote}
+            head={shownQuote}
+            error={quoteError}
+            onExchange={(next) => {
+              keepQuoteRef.current = true
+              select(next, mkt, false)
+            }}
+            extra={[
+          ...(section === 'trader' ? [{ id: 'setup', wide: true, node: <TradeSetupCard symbol={sym} market={mkt} /> }] : []),
+          { id: 'ai', wide: true, node: (
+            <AiTeaser
+              dashboard={dashboard}
+              running={running}
+              noAi={noAi}
+              onOpen={() => openView('ai')}
+              onRun={() => void runAnalysis(on)}
             />
-            {section === 'trader' && <TradeSetupCard symbol={sym} market={mkt} />}
-            <AiTeaser dashboard={dashboard} running={running} noAi={noAi} onOpen={() => openView('ai')} onRun={() => void runAnalysis(on)} />
-          </>
+          ) },
+            ]}
+          />
         )
       case 'ai':
         return (
@@ -401,53 +430,68 @@ export default function AnalyzePage() {
           </>
         )
       case 'technical':
-        return <StockOverview symbol={sym} market={mkt} investor={investor} parts={['technical', 'risk']} />
+        return board(id, [
+          { id: 'technical', wide: true, node: overview('technical') },
+          { id: 'risk', node: overview('risk') },
+        ])
       case 'news':
-        return (
-          <>
-            <StockOverview symbol={sym} market={mkt} parts={['news']} />
-            {/* Traders read the mood; investors read it for red flags (governance, dilution, lawsuits). */}
-            {(trader || investor) && <SocialSentimentCard symbol={sym} market={mkt} />}
-          </>
-        )
+        return board(id, [
+          { id: 'news', node: <StockOverview symbol={sym} market={mkt} parts={['news']} /> },
+          // Traders read the mood; investors read it for red flags (governance, dilution, lawsuits).
+          ...(trader || investor ? [{ id: 'social', node: <SocialSentimentCard symbol={sym} market={mkt} /> }] : []),
+        ])
+      case 'fundamentals':
+        // Its own view in every area.
+        return board(id, [{ id: 'fundamentals', wide: true, node: <StockOverview symbol={sym} market={mkt} investor parts={['fundamentals']} /> }])
       case 'business':
-        return <StockOverview symbol={sym} market={mkt} parts={['fundamentals', 'profile', 'leadership', 'ownership', 'mdna']} />
+        return board(id, [
+          { id: 'profile', node: overview('profile') },
+          ...(investor ? [{ id: 'leadership', node: overview('leadership') }] : []),
+          ...(investor && mkt !== 'crypto' ? [{ id: 'ownership', wide: true, node: overview('ownership') }] : []),
+          ...(investor && mkt === 'us' ? [{ id: 'mdna', wide: true, node: overview('mdna') }] : []),
+        ])
+      case 'mine':
+        return <MyCards />
       case 'financials':
-        return <FinancialStatements symbol={sym} market={mkt} />
+        return board(id, [
+          { id: 'statements', wide: true, node: <FinancialStatements symbol={sym} market={mkt} /> },
+        ])
       case 'value':
-        return (
-          <>
-            <ValuationMeter symbol={sym} market={mkt} />
-            <DcfCard symbol={sym} market={mkt} />
-            <PeersCard symbol={sym} market={mkt} />
-            <EstimatesCard symbol={sym} market={mkt} />
-          </>
-        )
+        return board(id, [
+          { id: 'meter', node: <ValuationMeter symbol={sym} market={mkt} /> },
+          { id: 'dcf', wide: true, node: <DcfCard symbol={sym} market={mkt} /> },
+          { id: 'peers', wide: true, node: <PeersCard symbol={sym} market={mkt} /> },
+          { id: 'estimates', wide: true, node: <EstimatesCard symbol={sym} market={mkt} /> },
+        ])
       case 'holdings':
-        return (
-          <>
-            <EtfCard symbol={sym} market={mkt} />
-            <DividendsCard symbol={sym} market={mkt} />
-            <FundsHoldingCard symbol={sym} market={mkt} />
-          </>
-        )
+        return board(id, [
+          { id: 'etf', wide: true, node: <EtfCard symbol={sym} market={mkt} /> },
+          { id: 'dividends', node: <DividendsCard symbol={sym} market={mkt} /> },
+          { id: 'funds', node: <FundsHoldingCard symbol={sym} market={mkt} /> },
+        ])
       case 'events':
-        return (
-          <>
-            <StockOverview symbol={sym} market={mkt} investor={investor} parts={['analysts']} />
-            <EarningsCard symbol={sym} market={mkt} />
-          </>
-        )
+        return board(id, [
+          { id: 'analysts', node: overview('analysts') },
+          { id: 'earnings', node: <EarningsCard symbol={sym} market={mkt} /> },
+        ])
       case 'checks':
-        return (
-          <>
-            {investor && <ChecklistsCard symbol={sym} market={mkt} />}
-            <ShariahCard symbol={sym} market={mkt} />
-          </>
-        )
+        return board(id, [
+          ...(investor ? [{ id: 'checklists', node: <ChecklistsCard symbol={sym} market={mkt} /> }] : []),
+          { id: 'ethical', node: <ShariahCard symbol={sym} market={mkt} /> },
+        ])
       case 'thesis':
-        return <ThesisCard symbol={sym} market={mkt} />
+        return board(id, [{ id: 'thesis', wide: true, node: <ThesisCard symbol={sym} market={mkt} /> }])
     }
+
+    /** One overview card (they share one cached request). */
+    function overview(part: OverviewPart) {
+      return <StockOverview symbol={sym} market={mkt} investor={investor} parts={[part]} />
+    }
+  }
+
+  /** A tab's cards as a board the user can arrange (CardBoard). */
+  function board(id: ViewId, items: BoardItem[]) {
+    return <CardBoard board={`analyze.${section ?? 'all'}.${id}`} items={items} />
   }
 
   function nav(rail: boolean) {
@@ -483,204 +527,285 @@ export default function AnalyzePage() {
     )
   }
 
-  return (
-    <div>
-      <PageHeader
-        title="Analyze"
-        description={
-          kind === 'funds'
-            ? 'Any Indian mutual fund: returns and NAV history, every stock it holds, sectors and company sizes, how it ranks against its competitors, and SIP planning.'
-            : areaCopy.description
-        }
-      />
+  // A stock clicked in one of the user's own cards opens here, in place:
+  // the same tab (except from My cards, which goes to the summary).
+  const openFromCard = (s: StockRef) => {
+    const clean = select(s.symbol, s.market, true, s.name)
+    if (clean && view !== 'summary' && view !== 'mine' && active) {
+      setParams({ symbol: clean, market: s.market, tab: view }, { replace: true })
+    }
+    const top = areaRef.current?.getBoundingClientRect().top
+    if (top != null && top < 0) areaRef.current?.scrollIntoView({ block: 'start' })
+    else if (!active) window.scrollTo({ top: 0 })
+  }
 
-      <Card>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-5 py-3">
-          <Segmented size="sm" options={KINDS} value={kind} onChange={(v) => switchKind(v as Kind)} />
-          {recentOfKind.length > 0 && (
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-              <span className="me-1 text-xs text-faint">Recent</span>
-              {recentOfKind.slice(0, 8).map((r) =>
-                kind === 'funds' ? (
-                  <button
-                    key={`${r.symbol}:${r.market}`}
-                    type="button"
-                    onClick={() => select(r.symbol, r.market)}
-                    title={r.name ?? `Scheme ${r.symbol}`}
-                    className="max-w-[16rem] truncate rounded-md bg-raised px-2 py-0.5 text-xs text-muted hover:text-fg"
-                  >
-                    {r.name ? shortFundName(r.name) : `Scheme ${r.symbol}`}
-                  </button>
-                ) : (
-                  <button
-                    key={`${r.symbol}:${r.market}`}
-                    type="button"
-                    onClick={() => select(r.symbol, r.market)}
-                    title={r.name}
-                    className={cx(
-                      'rounded-md px-2 py-0.5 font-mono text-xs hover:text-fg',
-                      active?.symbol === r.symbol && active.market === r.market ? 'bg-accent-soft text-fg' : 'bg-raised text-muted',
-                    )}
-                  >
-                    {r.symbol}
-                    {r.market !== 'us' && <span className="ms-1 text-faint">{labelFor(MARKETS, r.market)}</span>}
-                  </button>
-                ),
-              )}
-            </div>
-          )}
-        </div>
-        {kind === 'funds' ? (
-          <form
-            className="grid gap-4 p-5 lg:grid-cols-[minmax(0,1fr)_auto]"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (/^\d+$/.test(symbol.trim())) select(symbol, 'india')
-            }}
-          >
-            <Field label="Mutual fund">
-              <SymbolSearch
-                value={symbol}
-                onChange={setSymbol}
-                market="india"
-                type="mf"
-                onSelect={(row) => select(row.symbol, 'india', true, row.name)}
-                onSubmit={() => /^\d+$/.test(symbol.trim()) && select(symbol, 'india')}
-                placeholder="Search by fund name, fund house or scheme code (e.g. Parag Parikh Flexi Cap, HDFC Mid Cap)"
-                autoFocus
-              />
-            </Field>
-            <div className="flex items-end">
-              <Button type="submit" icon="search" disabled={!/^\d+$/.test(symbol.trim())} title="Or pick a fund from the list as you type">
-                Open fund
-              </Button>
-            </div>
-          </form>
+  return (
+    <StockOpener.Provider value={openFromCard}>
+      <div>
+        <PageHeader
+          title="Analyze"
+          description={
+            kind === 'funds'
+              ? 'Any Indian mutual fund: returns and NAV history, every stock it holds, sectors and company sizes, how it ranks against its competitors, and SIP planning.'
+              : areaCopy.description
+          }
+        />
+
+        {active && !fundMode && kind === 'stocks' ? (
+          <StockBar
+            symbol={active.symbol}
+            market={active.market}
+            quote={quote}
+            head={shownQuote}
+            recent={recentOfKind}
+            running={running}
+            noAi={noAi}
+            aiTitle={noAi ? NO_AI_HINT : `Run the AI on this stock (${labelFor(MODES, mode)} depth - change it under AI analysis)`}
+            onRun={() => void runAnalysis(active)}
+            onCancel={() => abortRef.current?.abort()}
+            onOpen={(row) => select(row.symbol, row.market, true, row.name)}
+            onEthical={() => openView('checks')}
+          />
         ) : (
-        <form
-          className="grid gap-4 p-5 lg:grid-cols-[minmax(0,1fr)_180px_auto]"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void selectTyped()
-          }}
-        >
-          <Field label="Symbol">
-            <SymbolSearch
-              value={symbol}
-              onChange={setSymbol}
-              onSelect={(row) => select(row.symbol, row.market, true, row.name)}
-              onSubmit={() => symbol.trim() && void selectTyped()}
-              detect={{ current: market, onDetect: setMarket }}
-              exclude={['mf']}
-              placeholder="Search any stock, ETF or crypto (e.g. Reliance, AAPL, BTC)"
-              autoFocus
-            />
-          </Field>
-          <Field label="Market">
-            <Select options={MARKETS} value={market} onChange={(e) => setMarket(e.target.value)} />
-          </Field>
-          <div className="flex items-end gap-2">
-            <Button type="submit" icon="search" disabled={!symbol.trim()} title="Load the price, chart and every data card - no AI">
-              Open
-            </Button>
-            {running ? (
-              <Button variant="danger" icon="stop" onClick={() => abortRef.current?.abort()}>
-                Cancel AI
-              </Button>
-            ) : (
-              <Button
-                variant="secondary"
-                icon="play"
-                disabled={noAi || !symbol.trim() || isFund(symbol.trim(), market)}
-                onClick={() => void runAnalysis()}
-                title={
-                  noAi
-                    ? NO_AI_HINT
-                    : isFund(symbol.trim(), market)
-                      ? 'Mutual funds get their full analysis and an AI fund review below'
-                      : `Run the AI on this stock (${labelFor(MODES, mode)} depth - change it under AI analysis)`
-                }
-              >
-                Run AI
-              </Button>
+        <Card>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-5 py-3">
+            <Segmented size="sm" options={KINDS} value={kind} onChange={(v) => switchKind(v as Kind)} />
+            {recentOfKind.length > 0 && (
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <span className="me-1 text-xs text-faint">Recent</span>
+                {recentOfKind.slice(0, 8).map((r) =>
+                  kind === 'funds' ? (
+                    <button
+                      key={`${r.symbol}:${r.market}`}
+                      type="button"
+                      onClick={() => select(r.symbol, r.market)}
+                      title={r.name ?? `Scheme ${r.symbol}`}
+                      className="max-w-[16rem] truncate rounded-md bg-raised px-2 py-0.5 text-xs text-muted hover:text-fg"
+                    >
+                      {r.name ? shortFundName(r.name) : `Scheme ${r.symbol}`}
+                    </button>
+                  ) : (
+                    <button
+                      key={`${r.symbol}:${r.market}`}
+                      type="button"
+                      onClick={() => select(r.symbol, r.market)}
+                      title={r.name}
+                      className={cx(
+                        'rounded-md px-2 py-0.5 font-mono text-xs hover:text-fg',
+                        active?.symbol === r.symbol && active.market === r.market ? 'bg-accent-soft text-fg' : 'bg-raised text-muted',
+                      )}
+                    >
+                      {r.symbol}
+                      {r.market !== 'us' && <span className="ms-1 text-faint">{labelFor(MARKETS, r.market)}</span>}
+                    </button>
+                  ),
+                )}
+              </div>
             )}
           </div>
-        </form>
-        )}
-      </Card>
-
-      {!active ? (
-        <Card className="mt-6">
           {kind === 'funds' ? (
-            <EmptyState
-              icon="portfolio"
-              title="Pick a mutual fund"
-              description="Search by name, fund house or scheme code. You'll see its returns, NAV chart, every stock it holds with sectors and company sizes, what it bought and sold last month, where it ranks among its competitors, and a SIP planner."
-            />
+            <form
+              className="grid gap-4 p-5 lg:grid-cols-[minmax(0,1fr)_auto]"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (/^\d+$/.test(symbol.trim())) select(symbol, 'india')
+              }}
+            >
+              <Field label="Mutual fund">
+                <SymbolSearch
+                  value={symbol}
+                  onChange={setSymbol}
+                  market="india"
+                  type="mf"
+                  onSelect={(row) => select(row.symbol, 'india', true, row.name)}
+                  onSubmit={() => /^\d+$/.test(symbol.trim()) && select(symbol, 'india')}
+                  placeholder="Search by fund name, fund house or scheme code (e.g. Parag Parikh Flexi Cap, HDFC Mid Cap)"
+                  autoFocus
+                />
+              </Field>
+              <div className="flex items-end">
+                <Button type="submit" icon="search" disabled={!/^\d+$/.test(symbol.trim())} title="Or pick a fund from the list as you type">
+                  Open fund
+                </Button>
+              </div>
+            </form>
           ) : (
-            <EmptyState icon="analyze" title={areaCopy.emptyTitle} description={areaCopy.empty} />
+            <form
+              className="grid gap-4 p-5 lg:grid-cols-[minmax(0,1fr)_180px_auto]"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void selectTyped()
+              }}
+            >
+              <Field label="Symbol">
+                <SymbolSearch
+                  value={symbol}
+                  onChange={setSymbol}
+                  onSelect={(row) => select(row.symbol, row.market, true, row.name)}
+                  onSubmit={() => symbol.trim() && void selectTyped()}
+                  detect={{ current: market, onDetect: setMarket }}
+                  exclude={['mf']}
+                  placeholder="Search any stock, ETF or crypto (e.g. Reliance, AAPL, BTC)"
+                  autoFocus
+                />
+              </Field>
+              <Field label="Market">
+                <Select options={MARKETS} value={market} onChange={(e) => setMarket(e.target.value)} />
+              </Field>
+              <div className="flex items-end gap-2">
+                <Button type="submit" icon="search" disabled={!symbol.trim()} title="Load the price, chart and every data card - no AI">
+                  Open
+                </Button>
+                {running ? (
+                  <Button variant="danger" icon="stop" onClick={() => abortRef.current?.abort()}>
+                    Cancel AI
+                  </Button>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    icon="play"
+                    disabled={!symbol.trim() || isFund(symbol.trim(), market)}
+                    onClick={() => void runAnalysis()}
+                    title={
+                      isFund(symbol.trim(), market)
+                        ? 'Mutual funds get their full analysis and an AI fund review below'
+                        : `Run the AI on this stock (${labelFor(MODES, mode)} depth - change it under AI analysis)`
+                    }
+                  >
+                    Run AI
+                  </Button>
+                )}
+              </div>
+            </form>
           )}
         </Card>
-      ) : fundMode ? (
-        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <div ref={fundRef} className="min-w-0">
-            <Card>
-              {fundError ? (
-                <CardBody>
-                  <Alert title="Fund not found">{fundError}</Alert>
-                </CardBody>
-              ) : !fund ? (
-                <CardBody>
-                  <Skeleton className="h-64 w-full" />
-                </CardBody>
-              ) : (
-                <>
-                  <CardHeader
-                    title={fund.name}
-                    description={[fund.amc, fund.sector, fund.plan && `${fund.plan} plan`, fund.option].filter(Boolean).join(' · ')}
-                    actions={
-                      <div className="flex flex-wrap gap-2">
-                        <WatchButton showLabel item={{ symbol: fund.symbol, market: fund.market, type: 'mf', name: fund.name }} />
-                        <Link
-                          to={`/portfolio?add=${encodeURIComponent(fund.symbol)}&market=mf`}
-                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line px-2 py-1 text-xs text-muted hover:border-line-strong hover:text-fg"
-                        >
-                          <Icon name="portfolio" className="h-3.5 w-3.5" />
-                          Add to portfolio
-                        </Link>
-                      </div>
-                    }
-                  />
+        )}
+
+        {!active ? (
+          <Card className="mt-6">
+            {kind === 'funds' ? (
+              <EmptyState
+                icon="portfolio"
+                title="Pick a mutual fund"
+                description="Search by name, fund house or scheme code. You'll see its returns, NAV chart, every stock it holds with sectors and company sizes, what it bought and sold last month, where it ranks among its competitors, and a SIP planner."
+              />
+            ) : (
+              <EmptyState icon="analyze" title={areaCopy.emptyTitle} description={areaCopy.empty} />
+            )}
+          </Card>
+        ) : null}
+        {!active && kind === 'stocks' && (
+          <section className="mt-6" aria-labelledby="my-cards-title">
+            <h2 id="my-cards-title" className="mb-3 text-sm font-semibold">
+              My cards
+            </h2>
+            <MyCards />
+          </section>
+        )}
+        {!active ? null : fundMode ? (
+          <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <div ref={fundRef} className="min-w-0">
+              <Card>
+                {fundError ? (
                   <CardBody>
-                    <FundDetails fund={fund} onOpenFund={(code) => select(code, 'india')} />
+                    <Alert title="Fund not found">{fundError}</Alert>
                   </CardBody>
-                </>
-              )}
-            </Card>
+                ) : !fund ? (
+                  <CardBody>
+                    <Skeleton className="h-64 w-full" />
+                  </CardBody>
+                ) : (
+                  <>
+                    <CardHeader
+                      title={fund.name}
+                      description={[fund.amc, fund.sector, fund.plan && `${fund.plan} plan`, fund.option].filter(Boolean).join(' · ')}
+                      actions={
+                        <div className="flex flex-wrap gap-2">
+                          <WatchButton showLabel item={{ symbol: fund.symbol, market: fund.market, type: 'mf', name: fund.name }} />
+                          <Link
+                            to={`/portfolio?add=${encodeURIComponent(fund.symbol)}&market=mf`}
+                            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line px-2 py-1 text-xs text-muted hover:border-line-strong hover:text-fg"
+                          >
+                            <Icon name="portfolio" className="h-3.5 w-3.5" />
+                            Add to portfolio
+                          </Link>
+                        </div>
+                      }
+                    />
+                    <CardBody>
+                      <FundDetails fund={fund} onOpenFund={(code) => select(code, 'india')} />
+                    </CardBody>
+                  </>
+                )}
+              </Card>
+            </div>
+            <aside className="h-fit space-y-4 lg:sticky lg:top-8 lg:max-h-[calc(100vh-4rem)] lg:overflow-y-auto">
+              <SectionIndex root={fundRef} />
+            </aside>
           </div>
-          <aside className="h-fit space-y-4 lg:sticky lg:top-8 lg:max-h-[calc(100vh-4rem)] lg:overflow-y-auto">
-            <SectionIndex root={fundRef} />
-          </aside>
-        </div>
-      ) : (
-        <div ref={areaRef} className="mt-6 scroll-mt-4">
-          <AreaLayout label="Stock views" nav={nav}>
-            {view !== 'summary' && <StockStrip symbol={active.symbol} market={active.market} quote={quote} />}
-            {VIEWS.filter((v) => visited.includes(v.id) || v.id === view).map((v) => (
-              <div key={v.id} hidden={v.id !== view} className="space-y-6">
-                {renderView(v.id, active)}
-              </div>
-            ))}
-          </AreaLayout>
-        </div>
-      )}
-    </div>
+        ) : (
+          <div ref={areaRef} className="mt-6 scroll-mt-4">
+            <AreaLayout
+              label="Stock views"
+              nav={nav}
+                    top={
+                <OverflowTabs
+                  label="Stock views"
+                  storageKey="analyze"
+                  active={view}
+                  onSelect={(id) => openView(id as ViewId)}
+                  moreLabel="More"
+                  groups={[{ id: '', label: '' }, ...VIEW_GROUPS]}
+                  items={views.map((v) => ({
+                    id: v.id,
+                    label: v.id === 'checks' && !investor ? 'Ethical screen' : v.label,
+                    icon: v.icon,
+                    group: v.group,
+                  }))}
+                />
+              }
+            >
+              {/* Once per tab (the overview cards used to repeat it on each). */}
+              {(view === 'technical' || view === 'fundamentals' || view === 'business' || view === 'events') && (
+                <p className="-mt-2 mb-4 text-xs text-faint">Market data computed by MarketMyna - facts, not AI opinion. Open AI analysis for the AI read.</p>
+              )}
+              {views.filter((v) => v.id === view || warm === stockKey).map((v) => (
+                <div key={v.id} hidden={v.id !== view} className="space-y-6">
+                  {/* Hidden views keep their data but slow their live refresh. */}
+                  <InsightActive.Provider value={v.id === view}>{renderView(v.id, active)}</InsightActive.Provider>
+                </div>
+              ))}
+            </AreaLayout>
+          </div>
+        )}
+      </div>
+    </StockOpener.Provider>
+  )
+}
+
+/** The user's own cards (portfolio / watchlist / picked stocks, pinned
+ * cards): one board, shown before a stock is open and as the My cards tab. */
+function MyCards() {
+  const { t } = useTranslation('app')
+  return (
+    <CardBoard
+      board="analyze.mine"
+      items={[]}
+      empty={
+        <span className="max-w-md">
+          <span className="block text-sm font-semibold">{t('cards.mineEmpty')}</span>
+          <span className="mt-1 block text-sm text-muted">{t('cards.mineEmptyHint')}</span>
+        </span>
+      }
+    />
   )
 }
 
 /** The open stock's views, in menu order. `investor`: business views, off in
  * the Trader section; `noCrypto`: coins have no business to read. */
-type ViewId = 'summary' | 'ai' | 'technical' | 'news' | 'business' | 'financials' | 'value' | 'holdings' | 'events' | 'checks' | 'thesis'
+/** The groups the fundamentals arrive in (src/services/overview.py), one card each. */
+
+type ViewId = 'summary' | 'mine' | 'ai' | 'technical' | 'news' | 'fundamentals' | 'business' | 'financials' | 'value' | 'holdings' | 'events' | 'checks' | 'thesis'
 type ViewGroup = 'price' | 'business' | 'checks'
 const VIEW_GROUPS: { id: ViewGroup; label: string }[] = [
   { id: 'price', label: 'Price & mood' },
@@ -690,8 +815,10 @@ const VIEW_GROUPS: { id: ViewGroup; label: string }[] = [
 const VIEWS: { id: ViewId; label: string; icon: IconName; group?: ViewGroup; investor?: boolean; noCrypto?: boolean }[] = [
   { id: 'summary', label: 'Summary', icon: 'home' },
   { id: 'ai', label: 'AI analysis', icon: 'cpu' },
+  { id: 'mine', label: 'My cards', icon: 'star' },
   { id: 'technical', label: 'Technical & risk', icon: 'candles', group: 'price' },
   { id: 'news', label: 'News & mood', icon: 'globe', group: 'price' },
+  { id: 'fundamentals', label: 'Fundamentals', icon: 'analyze', group: 'business', noCrypto: true },
   { id: 'business', label: 'Business', icon: 'grid', group: 'business', investor: true, noCrypto: true },
   { id: 'financials', label: 'Financials', icon: 'sort', group: 'business', investor: true, noCrypto: true },
   { id: 'value', label: 'Valuation', icon: 'compare', group: 'business', investor: true, noCrypto: true },
@@ -702,18 +829,162 @@ const VIEWS: { id: ViewId; label: string; icon: IconName; group?: ViewGroup; inv
 ]
 
 /** Which stock the view is about, with its price, above every view but the summary. */
-function StockStrip({ symbol, market, quote }: { symbol: string; market: string; quote: Quote | null }) {
+const BAR_LINK =
+  'inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-line px-2.5 text-xs font-medium text-muted hover:border-line-strong hover:text-fg'
+
+/** The open stock in one row, pinned while the cards scroll: name, symbol,
+ * Ethical tag and live price on the left; a small search box to open the
+ * next one and the actions (watch, portfolio, trade, AI) on the right.
+ * Recently opened stocks sit underneath as one-click chips. */
+function StockBar({
+  symbol,
+  market,
+  quote,
+  head,
+  recent,
+  running,
+  aiTitle,
+  onRun,
+  onCancel,
+  onOpen,
+  onEthical,
+  noAi,
+}: {
+  symbol: string
+  market: string
+  quote: Quote | null
+  head: Quote | null
+  recent: Recent[]
+  running: boolean
+  aiTitle: string
+  onRun: () => void
+  onCancel: () => void
+  onOpen: (row: Listing) => void
+  onEthical: () => void
+  noAi: boolean
+}) {
+  const { t } = useTranslation('markets')
+  const [text, setText] = useState('')
+  const { lookup, listing, exchangeTraded } = useListing(symbol, market)
+  const shown = exchangeTraded ? lookup : symbol
+  const name = listing && listing.name !== shown ? listing.name : null
+  const tag = listing?.shariah && listing.shariah !== 'unknown' ? listing.shariah : null
+  const others = recent.filter((r) => !(r.symbol === symbol && r.market === market)).slice(0, 8)
+  const open = async () => {
+    const hit = await resolveSymbol(text, market, (q) => searchListings(q, 'all', 'all', 10))
+    setText('')
+    onOpen({ symbol: hit.symbol, market: hit.market } as Listing)
+  }
+
   return (
-    <div className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-      <span className="font-mono text-base font-semibold">{symbol}</span>
-      <span className="rounded bg-raised px-1.5 py-0.5 text-xs text-muted">{labelFor(MARKETS, market)}</span>
-      {quote && (
-        <>
-          <span className="tabular font-semibold">{num(quote.price)}</span>
-          <span className={cx('tabular text-sm font-medium', trendClass(quote.change))}>
-            {signed(quote.change)} ({pct(quote.change_percent)})
-          </span>
-        </>
+    <div className="@container z-20 rounded-lg border border-line bg-surface/95 shadow-panel backdrop-blur md:sticky md:top-2">
+      <div className="flex flex-col gap-3 px-4 py-3 @5xl:flex-row @5xl:items-center @5xl:justify-between">
+        <div data-shot-context={shown} data-shot-symbol={symbol} data-shot-market={market} className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 className="min-w-0 max-w-full truncate text-lg font-semibold" title={name ?? shown}>
+            {name ?? shown}
+          </h2>
+          {name && <span className="font-mono text-sm text-muted">{shown}</span>}
+          {listing?.isin && (
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(listing.isin ?? '')
+                toast.success(`Copied ISIN ${listing.isin}`)
+              }}
+              title="ISIN: the stock's international ID. Click to copy."
+              className="font-mono text-xs text-faint hover:text-fg"
+            >
+              ISIN {listing.isin}
+            </button>
+          )}
+          <span className="rounded bg-raised px-1.5 py-0.5 text-xs text-muted">{labelFor(MARKETS, market)}</span>
+          {tag && (
+            <button
+              type="button"
+              onClick={onEthical}
+              title={listing?.shariah_reason ?? 'Open the Ethical screen for this stock'}
+              className={cx('rounded px-1.5 py-0.5 text-xs font-medium hover:underline', ETHICAL_BADGE[tag])}
+            >
+              {t(`badge.${tag}`)}
+            </button>
+          )}
+          {head ? (
+            <span className="flex items-baseline gap-2">
+              <span className="tabular text-lg font-semibold">{num(head.price)}</span>
+              <span className={cx('tabular text-sm font-medium', trendClass(head.change))}>
+                {signed(head.change)} ({pct(head.change_percent)})
+              </span>
+            </span>
+          ) : (
+            <Skeleton className="h-6 w-32 self-center" />
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 @5xl:shrink-0 @5xl:flex-nowrap">
+          <form
+            className="w-full sm:w-52"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (text.trim()) void open()
+            }}
+          >
+            <SymbolSearch
+              value={text}
+              onChange={setText}
+              onSelect={(row) => {
+                setText('')
+                onOpen(row)
+              }}
+              onSubmit={() => text.trim() && void open()}
+              placeholder="Open another stock…"
+            />
+          </form>
+          <WatchButton
+            showLabel
+            item={{
+              symbol: listing?.symbol ?? symbol,
+              market: listing?.market ?? market,
+              type: listing?.type ?? (market === 'crypto' ? 'crypto' : 'stock'),
+              name: listing?.name ?? symbol,
+            }}
+          />
+          <Link
+            to={`/portfolio?add=${encodeURIComponent(symbol)}&market=${encodeURIComponent(market)}${quote?.price != null ? `&price=${quote.price}` : ''}`}
+            className={BAR_LINK}
+          >
+            <Icon name="portfolio" className="h-3.5 w-3.5" />
+            Add to portfolio
+          </Link>
+          <Link to={`/trade?symbol=${encodeURIComponent(symbol)}&market=${encodeURIComponent(market)}`} className={BAR_LINK}>
+            <Icon name="candles" className="h-3.5 w-3.5" />
+            Trade
+          </Link>
+          {running ? (
+            <Button size="sm" variant="danger" icon="stop" onClick={onCancel}>
+              Cancel AI
+            </Button>
+          ) : (
+            <Button size="sm" icon="play" onClick={onRun} disabled={noAi} title={aiTitle}>
+              Run AI
+            </Button>
+          )}
+        </div>
+      </div>
+      {others.length > 0 && (
+        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-line px-4 py-1.5">
+          <span className="me-1 shrink-0 text-xs text-faint">Recent</span>
+          {others.map((r) => (
+            <button
+              key={`${r.symbol}:${r.market}`}
+              type="button"
+              onClick={() => onOpen({ symbol: r.symbol, market: r.market, name: r.name } as Listing)}
+              title={r.name}
+              className="shrink-0 rounded-md bg-raised px-2 py-0.5 font-mono text-xs text-muted hover:text-fg"
+            >
+              {r.symbol}
+              {r.market !== 'us' && <span className="ms-1 text-faint">{labelFor(MARKETS, r.market)}</span>}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   )
@@ -801,35 +1072,21 @@ function QuoteCard({
   symbol,
   market,
   quote,
+  head,
   error,
   onExchange,
 }: {
   symbol: string
   market: string
+  /** The full quote (open, range, volume); null while it loads. */
   quote: Quote | null
+  /** The price to show: live ticks over the full quote, or an early price before it. */
+  head: Quote | null
   error: string | null
   /** Switch the review to the same share's other exchange listing. */
   onExchange: (symbol: string) => void
 }) {
-  const india = market === 'india' && !symbol.startsWith('^')
-  const lookup = india ? indianListing(symbol).base : symbol
-  // Resolve the listing entry (type + full name) so the star matches the
-  // same item the Markets page and Watchlist use, e.g. NIFTYBEES is an ETF.
-  const [listing, setListing] = useState<Listing | null>(null)
-  useEffect(() => {
-    let cancelled = false
-    setListing(null)
-    searchListings(lookup, market === 'global' ? 'all' : market, 'all', 5)
-      .then((rows) => {
-        if (!cancelled) setListing(rows.find((r) => r.symbol.toUpperCase() === lookup.toUpperCase()) ?? null)
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [lookup, market])
-  // Shares and ETFs only: mutual funds (numeric AMFI scheme codes) have no exchange price.
-  const exchangeTraded = india && listing?.type !== 'mf' && !/^\d+$/.test(lookup)
+  const { exchangeTraded } = useListing(symbol, market)
   const help = useCardHelp('Quote & chart')
 
   return (
@@ -837,59 +1094,21 @@ function QuoteCard({
       <CardBody>
         {/* Header and NSE/BSE picker share a row with the picker pinned right, and
             the stats sit on their own row, so switching exchange moves nothing. */}
-        <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="mb-5 flex flex-col gap-4 @md:flex-row @md:items-start @md:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              {/* Indian shares: the base symbol; the NSE / BSE picker shows the listing, and
-                  a constant title width keeps the buttons from re-wrapping on a switch. */}
-              <h2 className="font-mono text-lg font-semibold">{exchangeTraded ? lookup : symbol}</h2>
-              <span className="rounded bg-raised px-1.5 py-0.5 text-xs text-muted">{labelFor(MARKETS, market)}</span>
+              {/* Name, symbol and market are in the stock bar above. */}
+              <h3 className="text-sm font-semibold">Quote</h3>
               <InfoButton topic="Quote & chart" open={help.open} onToggle={help.toggle} panelId={help.panelId} />
-              <WatchButton
-                showLabel
-                item={{
-                  symbol: listing?.symbol ?? symbol,
-                  market: listing?.market ?? market,
-                  type: listing?.type ?? (market === 'crypto' ? 'crypto' : 'stock'),
-                  name: listing?.name ?? symbol,
-                }}
-              />
-              <Link
-                to={`/trade?symbol=${encodeURIComponent(symbol)}&market=${encodeURIComponent(market)}`}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line px-2 py-1 text-xs text-muted hover:border-line-strong hover:text-fg"
-              >
-                <Icon name="candles" className="h-3.5 w-3.5" />
-                Open in Trade
-              </Link>
-              <Link
-                to={`/portfolio?add=${encodeURIComponent(symbol)}&market=${encodeURIComponent(market)}${quote?.price != null ? `&price=${quote.price}` : ''}`}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line px-2 py-1 text-xs text-muted hover:border-line-strong hover:text-fg"
-              >
-                <Icon name="portfolio" className="h-3.5 w-3.5" />
-                Add to portfolio
-              </Link>
             </div>
             <InfoPanel topic="Quote & chart" open={help.open} onClose={help.close} id={help.panelId} />
-            {listing && listing.name !== symbol && <p className="text-sm text-muted">{listing.name}</p>}
-            {quote ? (
-              <div className="mt-1 flex items-baseline gap-3">
-                <span className="tabular text-3xl font-semibold tracking-tight">{num(quote.price)}</span>
-                <span className={cx('tabular text-sm font-medium', trendClass(quote.change))}>
-                  {signed(quote.change)} ({pct(quote.change_percent)})
-                </span>
-              </div>
-            ) : error ? (
-              <p className="mt-1 text-sm text-down">Quote unavailable: {error}</p>
-            ) : (
-              <div className="mt-1 flex h-9 items-center">
-                <Skeleton className="h-8 w-48" />
-              </div>
-            )}
+            {/* The live price is in the stock bar; this card keeps the day's details. */}
+            {error && <p className="mt-1 text-sm text-down">Quote unavailable: {error}</p>}
           </div>
-          {exchangeTraded && <ExchangePicker symbol={symbol} quote={quote} onPick={onExchange} />}
+          {exchangeTraded && <ExchangePicker symbol={symbol} quote={head} onPick={onExchange} />}
         </div>
         {!error && (
-          <div className="mb-5 grid grid-cols-2 gap-x-8 gap-y-3 sm:grid-cols-4">
+          <div className="mb-5 grid grid-cols-2 gap-x-8 gap-y-3 @md:grid-cols-4">
             <Stat label="Open" value={quote ? num(quote.open) : <Skeleton className="mt-1 h-5 w-20" />} />
             <Stat label="Prev close" value={quote ? num(quote.previous_close) : <Skeleton className="mt-1 h-5 w-20" />} />
             <Stat
@@ -912,17 +1131,70 @@ function QuoteCard({
             />
           </div>
         )}
-        {!error && listing?.type !== 'mf' && <SectorStrip symbol={lookup} market={market} />}
-        <PriceChart symbol={symbol} market={market} />
-        {(india ? exchangeTraded : listing?.type !== 'mf' && market !== 'global') && (
-          <TradingActivity symbol={exchangeTraded ? lookup : symbol} market={market} />
-        )}
       </CardBody>
     </Card>
   )
 }
 
-/** NSE and BSE prices side by side; picking one reviews that listing. */
+/** The stock's listing entry (type + full name), so the star matches the
+ * same item the Markets page and Watchlist use (e.g. NIFTYBEES is an ETF),
+ * and whether it trades on NSE / BSE. Shared by the Summary cards. */
+function useListing(symbol: string, market: string) {
+  const india = market === 'india' && !symbol.startsWith('^')
+  const lookup = india ? indianListing(symbol).base : symbol
+  const key = `${lookup}:${market}`
+  const [found, setFound] = useState<{ key: string; listing: Listing | null } | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    searchListings(lookup, market === 'global' ? 'all' : market, 'all', 5)
+      .then((rows) => {
+        if (!cancelled) setFound({ key, listing: rows.find((r) => r.symbol.toUpperCase() === lookup.toUpperCase()) ?? null })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [lookup, market, key])
+  const listing = found?.key === key ? found.listing : null
+  // Shares and ETFs only: mutual funds (numeric AMFI scheme codes) have no exchange price.
+  const exchangeTraded = india && listing?.type !== 'mf' && !/^\d+$/.test(lookup)
+  return { india, lookup, listing, exchangeTraded }
+}
+
+/** Summary tab: the quote, the stock's sector, the price chart and trading
+ * activity as separate cards the user can move and resize. */
+function SummaryBoard({
+  board,
+  extra,
+  ...quoteProps
+}: Parameters<typeof QuoteCard>[0] & { board: string; extra: BoardItem[] }) {
+  const { symbol, market, error } = quoteProps
+  const { india, lookup, listing, exchangeTraded } = useListing(symbol, market)
+  const fund = listing?.type === 'mf'
+  const items: BoardItem[] = [
+    { id: 'quote', title: 'Quote', wide: true, node: <QuoteCard {...quoteProps} /> },
+    // Which sector it belongs to and how that sector is moving (Market pulse + Sector rotation).
+    ...(!error && !fund ? [{ id: 'sector', node: <SectorStrip symbol={lookup} market={market} /> }] : []),
+    {
+      id: 'chart',
+      wide: true,
+      node: (
+        <Card id="section-chart" section="Price chart">
+          <CardHeader title="Price chart" description="Price history for the period you pick" />
+          <CardBody>
+            <PriceChart symbol={symbol} market={market} />
+          </CardBody>
+        </Card>
+      ),
+    },
+    ...((india ? exchangeTraded : !fund && market !== 'global')
+      ? [{ id: 'activity', node: <TradingActivity symbol={exchangeTraded ? lookup : symbol} market={market} /> }]
+      : []),
+    ...extra,
+  ]
+  return <CardBoard board={board} items={items} />
+}
+
 function ExchangePicker({ symbol, quote, onPick }: { symbol: string; quote: Quote | null; onPick: (symbol: string) => void }) {
   const { base, exchange } = indianListing(symbol)
   const other = exchange === 'NSE' ? 'BSE' : 'NSE'
@@ -1002,7 +1274,15 @@ function ExchangePicker({ symbol, quote, onPick }: { symbol: string; quote: Quot
   )
 }
 
-/** The AI analysis view: its depth, run / cancel, and each agent as it reports in. */
+function StageIcon({ status }: { status: StageStatus }) {
+  const base = 'relative z-10 grid h-6 w-6 shrink-0 place-items-center rounded-full ring-1'
+  if (status === 'running') return <span className={cx(base, 'bg-accent-soft text-accent-fg ring-accent/40')}><Spinner className="h-3.5 w-3.5" /></span>
+  if (status === 'done') return <span className={cx(base, 'bg-up-soft text-up ring-up/40')}><Icon name="check" className="h-3.5 w-3.5" /></span>
+  if (status === 'skipped') return <span className={cx(base, 'bg-warn-soft text-warn ring-warn/40')}><Icon name="x" className="h-3 w-3" /></span>
+  return <span className={cx(base, 'bg-canvas ring-line-strong')} />
+}
+
+/** Depth, run / cancel and the agent pipeline streaming in, at the top of AI analysis. */
 function AiRunCard({
   noAi,
   mode,
@@ -1094,23 +1374,19 @@ function StageReading({ opinion }: { opinion?: AgentOpinion }) {
   if (opinion.agent_name === 'risk' && typeof d.risk_level === 'string') {
     return <SignalBadge value={`${d.risk_level}_risk`} />
   }
-  const score = (d.financial_statements as { overall?: { score?: number } } | undefined)?.overall?.score
+  const filings = (d.financial_statements as { overall?: { score?: number } } | undefined)?.overall?.score
+  const company = (d.company_figures as { score?: number } | undefined)?.score
+  const score = filings ?? company
   if (opinion.agent_name === 'fundamentals' && typeof score === 'number') {
     const band = score >= 60 ? 'bullish' : score >= 40 ? 'neutral' : 'bearish'
-    return <span title={`Filings score ${score}/100`}><SignalBadge value={band} /></span>
+    const what = filings != null ? 'Filings score' : 'Company score'
+    return <span title={`${what} ${score}/100`}><SignalBadge value={band} /></span>
   }
   return null
 }
 
-function StageIcon({ status }: { status: StageStatus }) {
-  const base = 'relative z-10 grid h-6 w-6 shrink-0 place-items-center rounded-full ring-1'
-  if (status === 'running') return <span className={cx(base, 'bg-accent-soft text-accent-fg ring-accent/40')}><Spinner className="h-3.5 w-3.5" /></span>
-  if (status === 'done') return <span className={cx(base, 'bg-up-soft text-up ring-up/40')}><Icon name="check" className="h-3.5 w-3.5" /></span>
-  if (status === 'skipped') return <span className={cx(base, 'bg-warn-soft text-warn ring-warn/40')}><Icon name="x" className="h-3 w-3" /></span>
-  return <span className={cx(base, 'bg-canvas ring-line-strong')} />
-}
 
-/** The AI's summary and outlook: no buy / sell call, target, stop or technical verdict (src/core/compliance.py). */
+/** The AI's summary and outlook: no buy / sell call, target, stop or technical verdict (marketmyna/core/compliance.py). */
 function DecisionCard({ dashboard }: { dashboard: Dashboard }) {
   function copy() {
     const lines = [
@@ -1153,6 +1429,8 @@ function DecisionCard({ dashboard }: { dashboard: Dashboard }) {
     </Card>
   )
 }
+
+
 
 const DETAIL_LABELS: Record<string, string> = {
   rsi: 'RSI',

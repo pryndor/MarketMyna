@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getFundAnalytics } from '../api/listings'
 import { chance, monthlyNeeded, project } from '../lib/montecarlo'
-import { num } from '../lib/format'
+import { inr, num } from '../lib/format'
 import { Field, Input } from './ui'
 
-const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`
 const FALLBACK_VOL = 0.15
 
 /** Goal planner: the SIP needed for an 80% chance of a target, and the chance

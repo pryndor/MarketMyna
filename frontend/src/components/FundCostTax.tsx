@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getFundCost, type FundCost, type FundTaxRules } from '../api/listings'
 import { cx } from '../lib/cx'
-import { errorMessage, num } from '../lib/format'
+import { errorMessage, inr, num } from '../lib/format'
 import { Field, Input, Skeleton } from './ui'
-
-const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`
 
 function monthsBetween(from: string, to: Date): number {
   const f = new Date(`${from}T00:00:00`)

@@ -7,8 +7,9 @@ import LiveBadge from '../components/LiveBadge'
 import { useLiveQuotes } from '../lib/liveQuotes'
 import EventCalendar, { type EventSummary } from '../components/EventCalendar'
 import ExportMenu from '../components/ExportMenu'
+import CardBoard from '../components/CardBoard'
 import SymbolSearch from '../components/SymbolSearch'
-import { Alert, Button, Card, EmptyState, Icon, Input, PageHeader, Segmented, Skeleton, Stat } from '../components/ui'
+import { Alert, Button, Card, CardHeader, EmptyState, Icon, Input, PageHeader, Segmented, Skeleton, Stat } from '../components/ui'
 import { cx } from '../lib/cx'
 import { errorMessage, marketCap, pct, price, trendClass } from '../lib/format'
 import { labelFor, MARKETS } from '../lib/options'
@@ -198,7 +199,12 @@ export default function WatchlistPage() {
       />
 
       <div hidden={view !== 'stocks'}>
+      {/* On a board like every other data card: move, expand, export, picture, share. */}
+      <CardBoard
+        board="watchlist"
+        items={[{ id: 'list', title: 'Watchlist', wide: true, node: (
       <Card>
+        <CardHeader title={active?.name ?? 'Watchlist'} description={active ? `${items.length} item${items.length === 1 ? '' : 's'}` : undefined} icon="star" />
         <div className="space-y-4 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             {lists.length > 0 ? (
@@ -425,7 +431,8 @@ export default function WatchlistPage() {
           </>
         )}
       </Card>
-
+        ) }]}
+      />
       </div>
 
       <div hidden={view !== 'events'}>

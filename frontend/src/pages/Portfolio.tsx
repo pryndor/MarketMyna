@@ -16,6 +16,7 @@ import {
 } from '../api/portfolio'
 import { toast } from '../lib/toast'
 import SymbolSearch from '../components/SymbolSearch'
+import { getPriceOn } from '../api/stocks'
 import PortfolioAnalytics from '../components/PortfolioAnalytics'
 import PortfolioReview from '../components/PortfolioReview'
 import ImportCAS from '../components/ImportCAS'
@@ -24,7 +25,8 @@ import FundInsights from '../components/FundInsights'
 import FundsAiReview from '../components/FundsAiReview'
 import FundPortfolio from '../components/FundPortfolio'
 import ExportMenu from '../components/ExportMenu'
-import SectionIndex from '../components/SectionIndex'
+import CardBoard, { type BoardItem } from '../components/CardBoard'
+import { AreaLayout, NavItem, OverflowTabs } from '../components/AreaNav'
 import type { ExportTable } from '../lib/exporter'
 import {
   Button,
@@ -40,6 +42,7 @@ import {
   Select,
   Skeleton,
   Stat,
+  type IconName,
 } from '../components/ui'
 import { cx } from '../lib/cx'
 import { errorMessage, money, num, pct, signed, trendClass } from '../lib/format'
@@ -66,9 +69,6 @@ export default function PortfolioPage() {
   // Only ever show the selected portfolio's data: a slower response for the
   // tab you just left must not paint another portfolio's holdings here.
   const summary = loaded && loaded.name === selected ? loaded : null
-  // Changes with the holdings, so the cards below refetch.
-  const holdingsVersion = summary ? Object.values(summary.holdings).map((h) => `${h.symbol}:${h.quantity}`).join(',') : ''
-  const hasFunds = !!summary && Object.values(summary.holdings).some((h) => h.market?.toLowerCase() === 'mf')
   const loadSeq = useRef(0)
   const [loading, setLoading] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -76,7 +76,6 @@ export default function PortfolioPage() {
   const [reconciling, setReconciling] = useState(false)
   // Bumped by "Add mutual fund manually": re-opens the transaction form in fund mode.
   const [fundEntry, setFundEntry] = useState(0)
-  const contentRef = useRef<HTMLDivElement>(null)
   // "Add to portfolio" on a stock page links here with ?add=SYMBOL&market=..&price=..
   const [params, setParams] = useSearchParams()
   const prefill = useMemo(() => {
@@ -235,69 +234,25 @@ export default function PortfolioPage() {
           )}
 
           {summary && selected ? (
-            // Wide screens: content left, sidebar (jump index + entry form) right.
-            // Narrower: one column in the old order - summary, holdings, form, the rest.
+            // Wide screens: the tabs' card boards left, the entry form right.
+            // Narrower: the form first, then the boards.
             <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_340px]">
-              <div ref={contentRef} className="contents xl:block xl:min-w-0 xl:space-y-6">
-                <div className="min-w-0 space-y-6">
-                  <SummaryStats summary={summary} />
-                  <HoldingsCard summary={summary} />
-                  {Object.keys(summary.holdings).length > 0 && (
-                    <PortfolioReview
-                      portfolio={selected}
-                      version={`${holdingsVersion}|${summary.cash_balance}`}
-                    />
-                  )}
-                </div>
-                <div className="order-2 min-w-0 space-y-6 xl:order-none">
-                  {Object.keys(summary.holdings).length > 0 && (
-                    <PortfolioAnalytics
-                      portfolio={selected}
-                      currency={summary.currency}
-                      version={holdingsVersion}
-                    />
-                  )}
-                  {hasFunds && (
-                    <FundPortfolio
-                      portfolio={selected}
-                      version={holdingsVersion}
-                    />
-                  )}
-                  {hasFunds && (
-                    <FundInsights
-                      portfolio={selected}
-                      version={holdingsVersion}
-                    />
-                  )}
-                  {hasFunds && (
-                    <FundsAiReview
-                      portfolio={selected}
-                      version={holdingsVersion}
-                    />
-                  )}
-                  <TransactionsCard summary={summary} onChanged={setSummary} />
-                </div>
+              <div className="order-2 min-w-0 xl:order-none">
+                <PortfolioBoards portfolio={selected} summary={summary} onChanged={setSummary} />
               </div>
               <aside className="order-1 min-w-0 xl:order-none">
-                {/* Index + form share one sticky column capped at the window
-                    height; the index gives up space (its list scrolls) so the
-                    form always fits. Too short for both: neither sticks. */}
-                <div className="z-10 flex flex-col gap-6 xl:sticky xl:top-8 xl:max-h-[calc(100vh-4rem)] [@media(max-height:800px)]:static [@media(max-height:800px)]:max-h-none">
-                {Object.keys(summary.holdings).length > 0 && (
-                  <div className="hidden min-h-36 flex-col xl:flex">
-                    <SectionIndex key={selected} root={contentRef} fill />
-                  </div>
-                )}
-                <TransactionForm
-                  key={prefill ? `${selected}:${prefill.symbol}` : `${selected}:${fundEntry}`}
-                  portfolio={selected}
-                  prefill={prefill}
-                  fundMode={fundEntry > 0}
-                  onSaved={(updated) => {
-                    setSummary(updated)
-                    if (prefill) clearPrefill()
-                  }}
-                />
+                <div className="z-10 xl:sticky xl:top-8">
+                  <TransactionForm
+                    key={prefill ? `${selected}:${prefill.symbol}` : `${selected}:${fundEntry}`}
+                    portfolio={selected}
+                    prefill={prefill}
+                    fundMode={fundEntry > 0}
+                    holdings={summary.holdings}
+                    onSaved={(updated) => {
+                      setSummary(updated)
+                      if (prefill) clearPrefill()
+                    }}
+                  />
                 </div>
               </aside>
             </div>
@@ -307,6 +262,64 @@ export default function PortfolioPage() {
         </>
       )}
     </div>
+  )
+}
+
+type PortfolioTab = 'overview' | 'analytics' | 'funds' | 'transactions'
+
+/** The selected portfolio as tabs of card boards (CardBoard), like Markets
+ * and Analyze: each card can be moved, resized, hidden or expanded, and the
+ * tabs dragged into any order. Funds shows only when the portfolio holds
+ * mutual funds. */
+function PortfolioBoards({
+  portfolio,
+  summary,
+  onChanged,
+}: {
+  portfolio: string
+  summary: PortfolioSummary
+  onChanged: (s: PortfolioSummary) => void
+}) {
+  const [picked, setTab] = useState<PortfolioTab>('overview')
+  const holdings = Object.values(summary.holdings)
+  const has = holdings.length > 0
+  const funds = holdings.some((h) => h.market?.toLowerCase() === 'mf')
+  const mix = holdings.map((h) => `${h.symbol}:${h.quantity}`).join(',')
+  const tabs: { id: PortfolioTab; label: string; icon: IconName }[] = [
+    { id: 'overview', label: 'Overview', icon: 'portfolio' },
+    ...(has ? [{ id: 'analytics' as const, label: 'Risk & analytics', icon: 'radar' as const }] : []),
+    ...(funds ? [{ id: 'funds' as const, label: 'Mutual funds', icon: 'grid' as const }] : []),
+    { id: 'transactions', label: 'Transactions', icon: 'clock' },
+  ]
+  const tab = tabs.some((t) => t.id === picked) ? picked : 'overview'
+  const boards: Record<PortfolioTab, BoardItem[]> = {
+    overview: [
+      { id: 'summary', title: 'Summary', wide: true, node: <SummaryStats summary={summary} /> },
+      { id: 'holdings', title: 'Holdings', wide: true, node: <HoldingsCard summary={summary} /> },
+      ...(has ? [{ id: 'review', title: 'Review', wide: true, node: <PortfolioReview portfolio={portfolio} version={`${mix}|${summary.cash_balance}`} /> }] : []),
+    ],
+    analytics: has
+      ? [{ id: 'analytics', title: 'Risk & analytics', wide: true, node: <PortfolioAnalytics portfolio={portfolio} currency={summary.currency} version={mix} /> }]
+      : [],
+    funds: funds
+      ? [
+          { id: 'fund-portfolio', title: 'Mutual funds', wide: true, node: <FundPortfolio portfolio={portfolio} version={mix} /> },
+          { id: 'fund-health', title: 'Fund health check', wide: true, node: <FundInsights portfolio={portfolio} version={mix} /> },
+          { id: 'fund-ai', title: 'AI portfolio review', wide: true, node: <FundsAiReview portfolio={portfolio} version={mix} /> },
+        ]
+      : [],
+    transactions: [{ id: 'transactions', title: 'Transactions', wide: true, node: <TransactionsCard summary={summary} onChanged={onChanged} /> }],
+  }
+  return (
+    <AreaLayout
+      label="Portfolio views"
+      nav={(rail) => tabs.map((t) => <NavItem key={t.id} rail={rail} selected={t.id === tab} icon={t.icon} label={t.label} onClick={() => setTab(t.id)} />)}
+      top={<OverflowTabs label="Portfolio views" storageKey="portfolio" active={tab} onSelect={(id) => setTab(id as PortfolioTab)} moreLabel="More" groups={[{ id: '', label: '' }]} items={tabs} />}
+    >
+      {/* One board per tab (per user), so a layout made on one portfolio
+          carries over to the others. */}
+      <CardBoard key={tab} board={`portfolio.${tab}`} items={boards[tab]} />
+    </AreaLayout>
   )
 }
 
@@ -731,9 +744,12 @@ function TransactionForm({
   portfolio,
   prefill,
   fundMode = false,
+  holdings = {},
   onSaved,
 }: {
   portfolio: string
+  /** What is held now, for the "average after this buy" line. */
+  holdings?: Record<string, Holding>
   prefill?: { symbol: string; market: string; price: string } | null
   /** Opened from "Add mutual fund manually": start on market "Mutual fund". */
   fundMode?: boolean
@@ -751,6 +767,10 @@ function TransactionForm({
   // Funds: amount invested -> units, and the official NAV for the trade date.
   const [amount, setAmount] = useState('')
   const [navInfo, setNavInfo] = useState<{ date: string } | 'loading' | 'missing' | null>(null)
+  // Shares: that day's close (today: the live price), filled in until the
+  // viewer types a price of their own (a contract note can differ).
+  const [priceInfo, setPriceInfo] = useState<{ date: string; kind: 'live' | 'close' } | 'loading' | 'missing' | null>(null)
+  const [priceTyped, setPriceTyped] = useState(!!prefill?.price)
 
   const qty = Number(quantity)
   const px = Number(price)
@@ -758,6 +778,18 @@ function TransactionForm({
   const isSplit = type === 'split'
   const valid = symbol.trim() !== '' && qty > 0 && px >= 0 && (price !== '' || isSplit) && fee >= 0
   const total = !valid || type === 'split' ? null : type === 'buy' ? qty * px + fee : qty * px - fee
+  // Weighted average after this trade, as the portfolio will work it out
+  // (fees included); a sell leaves the average of the rest unchanged.
+  const heldNow = holdings[symbol.trim().toUpperCase()] ?? holdings[symbol.trim()]
+  const held = heldNow && heldNow.quantity > 0 ? { qty: heldNow.quantity, avg: heldNow.avg_cost } : null
+  const preview =
+    !valid || total == null
+      ? null
+      : type === 'buy'
+        ? { avg: ((held ? held.qty * held.avg : 0) + total) / ((held?.qty ?? 0) + qty), qty: (held?.qty ?? 0) + qty, held }
+        : type === 'sell' && held && qty < held.qty
+          ? { avg: held.avg, qty: held.qty - qty, held }
+          : null
 
   const isFund = market === 'mf'
   const priceLabel = type === 'dividend' ? 'Amount per share' : isFund ? 'NAV' : 'Price'
@@ -783,6 +815,32 @@ function TransactionForm({
       stale = true
     }
   }, [fundTrade, fundCode, date])
+
+  // Fill in the stock's price for the trade date; a new stock or date
+  // fills it again. Waits for typing in the symbol box to settle.
+  const stockTrade = !isFund && (type === 'buy' || type === 'sell')
+  const stockSymbol = symbol.trim().toUpperCase()
+  useEffect(() => {
+    if (!stockTrade || !stockSymbol || !date || priceTyped) {
+      if (!stockTrade || !stockSymbol) setPriceInfo(null)
+      return
+    }
+    let stale = false
+    const t = setTimeout(() => {
+      setPriceInfo('loading')
+      getPriceOn(stockSymbol, market, date)
+        .then((r) => {
+          if (stale) return
+          setPrice(String(r.price))
+          setPriceInfo({ date: r.date, kind: r.kind })
+        })
+        .catch(() => !stale && setPriceInfo('missing'))
+    }, 500)
+    return () => {
+      stale = true
+      clearTimeout(t)
+    }
+  }, [stockTrade, stockSymbol, market, date, priceTyped])
 
   // Amount invested -> units, the way the fund house allots them: 0.005%
   // stamp duty comes off a purchase, then amount / NAV to 3 decimals.
@@ -816,6 +874,8 @@ function TransactionForm({
       setFees('')
       setNotes('')
       setAmount('')
+      setPriceTyped(false)
+      setPriceInfo(null)
     } catch (err) {
       toast.error(errorMessage(err))
     } finally {
@@ -846,6 +906,7 @@ function TransactionForm({
                 onChange={setSymbol}
                 onSelect={(row) => {
                   setSymbol(row.symbol)
+                  setPriceTyped(false)
                   // A mutual fund is kept by its AMFI scheme code under market "mf".
                   setMarket(row.type === 'mf' ? 'mf' : row.market)
                 }}
@@ -893,7 +954,19 @@ function TransactionForm({
               <Field
                 label={priceLabel}
                 hint={
-                  !fundTrade
+                  stockTrade
+                    ? priceTyped
+                      ? 'Your price'
+                      : priceInfo === 'loading'
+                        ? 'Looking up price…'
+                        : priceInfo === 'missing'
+                          ? 'Price not found, type it in'
+                          : priceInfo
+                            ? priceInfo.kind === 'live'
+                              ? 'Live price; change it to your fill'
+                              : `Close of ${priceInfo.date}; change it to your fill`
+                            : 'Pick the stock and date first'
+                    : !fundTrade
                     ? undefined
                     : navInfo === 'loading'
                       ? 'Looking up NAV…'
@@ -904,16 +977,34 @@ function TransactionForm({
                           : 'Pick the fund and date first'
                 }
               >
-                <Input type="number" min="0" step="any" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0.00" />
+                <Input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={price}
+                  onChange={(e) => {
+                    setPrice(e.target.value)
+                    setPriceTyped(true)
+                  }}
+                  placeholder="0.00"
+                />
               </Field>
             )}
             {!isSplit && (
-              <Field label="Fees">
+              <Field label="Fees" hint={type === 'buy' ? 'Counted in your average. Leave 0 to match a broker app' : undefined}>
                 <Input type="number" min="0" step="any" value={fees} onChange={(e) => setFees(e.target.value)} placeholder="0.00" />
               </Field>
             )}
             <Field label="Trade date">
-              <Input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
+              <Input
+                type="date"
+                value={date}
+                max={today()}
+                onChange={(e) => {
+                  setDate(e.target.value)
+                  setPriceTyped(false)
+                }}
+              />
             </Field>
           </div>
           <Field label="Notes" hint="Optional">
@@ -924,6 +1015,19 @@ function TransactionForm({
             <span className="text-muted">{type === 'buy' ? 'Total cost' : type === 'split' ? 'Cash impact' : 'Net proceeds'}</span>
             <span className="tabular font-semibold">{num(total)}</span>
           </div>
+          {preview && (
+            <div className="rounded-lg bg-canvas px-3 py-2.5 text-sm">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-muted">{type === 'buy' ? 'Average after this buy' : 'Average of what is left'}</span>
+                <span className="tabular font-semibold">{num(preview.avg)}</span>
+              </div>
+              <div className="mt-0.5 text-xs text-faint">
+                {preview.held
+                  ? `Now ${num(preview.held.avg)} on ${num(preview.held.qty, 3)} ${isFund ? 'units' : 'shares'}; after: ${num(preview.qty, 3)}`
+                  : `First buy: ${num(preview.qty, 3)} ${isFund ? 'units' : 'shares'}`}
+              </div>
+            </div>
+          )}
 
           <Button type="submit" icon="check" className="w-full" loading={saving} disabled={!valid}>
             Record {type}

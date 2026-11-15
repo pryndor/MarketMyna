@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { apiClient } from '../api/client'
+import { getText, setText } from './storage'
 
 /** Opt-in English for Chinese names (China A stocks, block-trade brokers).
  * One preference for the whole app, remembered in this browser; translations
@@ -11,20 +12,10 @@ const CJK = /[㐀-鿿]/
 
 export const hasChinese = (text: string | null | undefined) => !!text && CJK.test(text)
 
-function read(): boolean {
-  try {
-    return localStorage.getItem(KEY) === '1'
-  } catch {
-    return false
-  }
-}
+const read = () => getText(KEY) === '1'
 
 export function setEnglish(on: boolean) {
-  try {
-    localStorage.setItem(KEY, on ? '1' : '0')
-  } catch {
-    /* private mode */
-  }
+  setText(KEY, on ? '1' : '0')
   window.dispatchEvent(new Event(EVENT))
 }
 

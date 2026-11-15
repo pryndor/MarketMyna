@@ -95,7 +95,7 @@ export default function EarningsCard({ symbol, market }: { symbol: string; marke
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 @3xl:grid-cols-4">
               {data.next && (
                 <Tile
                   label="Next report"
@@ -143,7 +143,7 @@ export default function EarningsCard({ symbol, market }: { symbol: string; marke
 
             <div>
               <div className="mb-2 text-xs font-medium text-muted">What to watch{data.sector ? ` (${data.sector})` : ''}</div>
-              <ul className="grid gap-1.5 text-sm sm:grid-cols-2">
+              <ul className="grid gap-1.5 text-sm @md:grid-cols-2">
                 {data.watch.map((w) => (
                   <li key={w} className="flex gap-2">
                     <span className="text-accent">•</span>

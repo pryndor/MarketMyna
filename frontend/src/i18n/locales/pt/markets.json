@@ -269,7 +269,20 @@
       "oil": {
         "label": "Sensibilidade ao petróleo",
         "inline": "sensibilidade ao petróleo"
-      }
-    }
-  }
+      },
+      "custom": { "label": "Monte seu filtro", "inline": "seu próprio filtro" }
+    },
+    "more": "Mais"
+  },
+  "stockPage": {
+    "marketCap": "Valor de mercado",
+    "volume": "Volume",
+    "sector": "Setor",
+    "exchange": "Bolsa",
+    "range": "Faixa de 52 semanas",
+    "chartTitle": "Preço em 1 ano",
+    "chartBusy": "O gráfico está ocupado agora. Tente de novo em alguns minutos.",
+    "chartEmpty": "Ainda não há histórico de preços para este ativo."
+  },
+  "quickView": { "label": "Visão rápida de {{symbol}}", "close": "Fechar", "open": "Abrir análise completa", "keys": "↑ ↓ próxima linha · Esc fechar" }
 }

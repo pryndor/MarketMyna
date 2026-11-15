@@ -214,7 +214,7 @@ export interface RotationSector {
   tail: Array<{ week: string; ratio: number; momentum: number }>
 }
 
-interface Rotation {
+export interface Rotation {
   market: string
   benchmark: { symbol: string; name: string }
   as_of: string
@@ -741,6 +741,29 @@ export interface WatchRow {
   new: boolean
   /** Ideas: first day seen on the lists (kept 60 days). */
   since: string | null
+  /** Turning-point lists: how clearly it is turning up (higher = clearer). */
+  score?: number | null
+  /** Top stocks by score: a fill-in on a day with few clear turns. */
+  weak?: boolean
+  kind?: 'turn' | 'trend'
+  /** Top stocks by score: the price the list was measured from, and the move since. */
+  pick_base?: number | null
+  pick_change?: number | null
+}
+
+export interface PicksRecordDay {
+  date: string
+  made_at: string | null
+  picks: { symbol: string; name: string | null; weak: boolean | null; base: number; change: number | null }[]
+  windows: Partial<Record<'d1' | 'w1' | 'm1', { picks: number; market: number | null; beat: boolean }>>
+  so_far: number | null
+}
+
+export interface PicksRecord {
+  days: PicksRecordDay[]
+  summary: Partial<Record<'d1' | 'w1' | 'm1', { days: number; avg: number; market: number; beat_days: number }>>
+  text: string
+  note: string
 }
 
 export interface WatchBoard {
@@ -748,6 +771,11 @@ export interface WatchBoard {
   title: string
   description: string
   rows: WatchRow[]
+  /** Rows come grouped (by-sector turning points). */
+  group?: 'sector'
+  /** Top stocks by score: the session the list is for and when it was made. */
+  day?: string
+  made_at?: string
 }
 
 export interface WatchLists {
@@ -757,6 +785,9 @@ export interface WatchLists {
   universe: string
   as_of: string
   live?: LiveInfo | null
+  /** Ideas: where the market itself stands (share of large stocks over their 50-day average). */
+  picks_record?: PicksRecord
+  market_turn?: { phase: 'turning_up' | 'turning_down' | 'uptrend' | 'downtrend' | 'mixed' | 'unknown'; text: string; above_50: number | null; above_50_week_ago: number | null }
 }
 
 export interface WatchNotes {
@@ -773,4 +804,14 @@ export async function getWatchLists(market: string, period: WatchPeriod, signal?
 /** AI notes on one list (needs an AI model: a key in Settings, or LLM_MODEL). */
 export async function getWatchNotes(market: string, period: WatchPeriod, board: string): Promise<WatchNotes> {
   return (await apiClient.post<WatchNotes>('/listings/watch/notes', { market, period, board }, { timeout: 180_000 })).data
+}
+
+/** Listing rows (price, day move, 52-week range, size, sector) for named
+ * stocks, keyed "market:SYMBOL" exactly as asked; unknown ones left out. */
+export async function lookupListings(items: Array<{ symbol: string; market: string }>): Promise<Record<string, Listing>> {
+  if (!items.length) return {}
+  const res = await apiClient.get<{ rows: Record<string, Listing> }>('/listings/lookup', {
+    params: { items: items.map((i) => `${i.market}:${i.symbol}`).join(',') },
+  })
+  return res.data.rows
 }

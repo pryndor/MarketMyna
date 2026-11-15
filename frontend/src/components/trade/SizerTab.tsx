@@ -6,6 +6,7 @@ import { errorMessage, num, price as fmtPrice } from '../../lib/format'
 import { toast } from '../../lib/toast'
 import { Alert, Button, Card, CardBody, CardHeader, Field, Input, Segmented } from '../ui'
 import { CURRENCY } from './shared'
+import { getJSON, setJSON } from '../../lib/storage'
 
 export interface TradePlan {
   entry?: number
@@ -25,11 +26,7 @@ const INDIA_PRODUCTS = [
 
 function loadPrefs() {
   const fallback = { capital: '100000', riskPct: '1', leverage: '1', product: 'intraday' as Product, pct: '0', flat: '0' }
-  try {
-    return { ...fallback, ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') }
-  } catch {
-    return fallback
-  }
+  return { ...fallback, ...getJSON<Partial<typeof fallback>>(PREFS_KEY) }
 }
 
 export default function SizerTab({
@@ -67,11 +64,7 @@ export default function SizerTab({
   function setPref(patch: Partial<typeof prefs>) {
     setPrefs((p: typeof prefs) => {
       const next = { ...p, ...patch }
-      try {
-        localStorage.setItem(PREFS_KEY, JSON.stringify(next))
-      } catch {
-        // not remembered
-      }
+      setJSON(PREFS_KEY, next)
       return next
     })
   }
@@ -253,7 +246,7 @@ export default function SizerTab({
       </Card>
 
       <Card>
-        <CardHeader title="Result" />
+        <CardHeader title="Result" description="How many shares to buy so a hit stop loses only the risk you chose" />
         <CardBody className="space-y-4">
           {r && 'error' in r ? (
             <Alert tone="warn" title="Check the stop">{r.error}</Alert>

@@ -3,17 +3,14 @@ import { getCountryMacro, type CountryMacro as Data } from '../api/macro'
 import { errorMessage, num } from '../lib/format'
 
 import InsightLoader from './InsightLoader'
+import { getJSON, setJSON } from '../lib/storage'
 
 const KEY = 'marketmyna.countries'
 const DEFAULT = ['IND', 'USA', 'CHN', 'JPN', 'DEU', 'GBR', 'FRA', 'KOR', 'IDN', 'BRA', 'SAU', 'ARE', 'AUS', 'CAN']
 
 function readCodes(): string[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY) || 'null')
-    return Array.isArray(saved) && saved.length ? saved.slice(0, 30) : DEFAULT
-  } catch {
-    return DEFAULT
-  }
+  const saved = getJSON<string[]>(KEY)
+  return Array.isArray(saved) && saved.length ? saved.slice(0, 30) : DEFAULT
 }
 
 function value(v: unknown, unit: string): string {
@@ -31,11 +28,7 @@ export default function CountryMacro() {
   const [yearIdx, setYearIdx] = useState(1)
 
   useEffect(() => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(codes))
-    } catch {
-      /* private mode */
-    }
+    setJSON(KEY, codes)
     const controller = new AbortController()
     setError(null)
     getCountryMacro(codes, controller.signal)

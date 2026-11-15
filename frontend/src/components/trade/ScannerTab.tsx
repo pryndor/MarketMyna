@@ -114,7 +114,7 @@ export default function ScannerTab({ market, onOpen }: { market: string; onOpen:
     <div className="grid gap-6 xl:grid-cols-[380px_minmax(0,1fr)]">
       <div className="space-y-6">
         <Card>
-          <CardHeader title="Scan" icon="search" />
+          <CardHeader title="Scan" description="Pick the market, the setup and the filters, then run the scan to find matching stocks" icon="search" />
           <CardBody className="space-y-5">
             <div>
               <span className="mb-1.5 block text-xs font-medium text-muted">Presets</span>

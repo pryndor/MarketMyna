@@ -4,6 +4,7 @@ import { cx } from '../lib/cx'
 import { num, pct, signed, trendClass } from '../lib/format'
 import { liveEvery, useFlash, useInsight } from '../lib/insight'
 import { Icon } from './ui'
+import { getText, setText } from '../lib/storage'
 
 // Index values for the chosen Markets tab: a scrolling ticker of the main
 // indices, and on "All indices" a board of tiles with the day's line, day
@@ -12,22 +13,8 @@ import { Icon } from './ui'
 
 const OPEN_KEY = 'mm_index_board_open'
 
-function readOpen(): boolean {
-  try {
-    return localStorage.getItem(OPEN_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
-function writeOpen(on: boolean) {
-  try {
-    if (on) localStorage.setItem(OPEN_KEY, '1')
-    else localStorage.removeItem(OPEN_KEY)
-  } catch {
-    // blocked storage: the board still opens for this visit
-  }
-}
+const readOpen = () => getText(OPEN_KEY) === '1'
+const writeOpen = (on: boolean) => setText(OPEN_KEY, on ? '1' : null)
 
 const arrow = (v: number | null | undefined) => (v == null || v === 0 ? '◆' : v > 0 ? '▲' : '▼')
 

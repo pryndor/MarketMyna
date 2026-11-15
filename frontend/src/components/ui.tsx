@@ -1,14 +1,19 @@
-import { createContext, useCallback, useContext, useEffect, useId, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type {
   ButtonHTMLAttributes,
   ComponentProps,
+  CSSProperties,
   ReactNode,
   SelectHTMLAttributes,
   TextareaHTMLAttributes,
 } from 'react'
+import { useTranslation } from 'react-i18next'
 import { cx } from '../lib/cx'
 import type { Option } from '../lib/options'
 import { tileHelp } from '../lib/tileHelp'
+import { useBoardItem } from '../lib/board'
+import { CardTag } from '../lib/customCards'
+import CardMenu, { FreshDot, StandaloneCardMenu } from './CardMenu'
 
 
 /* ------------------------------------------------------------------ icons */
@@ -18,6 +23,7 @@ const ICON_PATHS = {
   candles: 'M7 4v3M7 17v3M5 7h4v10H5zM17 3v5M17 15v4M15 8h4v7h-4z',
   portfolio: 'M4 7h16v12H4zM9 7V5h6v2',
   clock: 'M12 7v5l3 2M12 21a9 9 0 110-18 9 9 0 010 18z',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   chat: 'M4 5h16v11H8l-4 4z',
   settings:
     'M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z',
@@ -51,6 +57,17 @@ const ICON_PATHS = {
   shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
   radar: 'M12 21a9 9 0 110-18 9 9 0 010 18zM12 16a4 4 0 110-8M12 12l6-6',
   eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z',
+  grip: 'M8 6h2M14 6h2M8 12h2M14 12h2M8 18h2M14 18h2',
+  expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+  shrink: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5',
+  half: 'M4 5h16v14H4zM12 5v14',
+  full: 'M4 5h16v14H4z',
+  more: 'M12 5h.01M12 12h.01M12 19h.01',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  eyeOff: 'M3 3l18 18M10.6 5.1A10 10 0 0112 5c6.5 0 10 7 10 7a17 17 0 01-3.2 4.1M6.6 6.6A17 17 0 002 12s3.5 7 10 7a10 10 0 005.4-1.6M9.9 9.9a3 3 0 004.2 4.2',
+  image: 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9.5a1.5 1.5 0 100-.01',
+  share: 'M4 12v7h16v-7M12 3v12M7 8l5-5 5 5',
+  menu: 'M4 6h16M4 12h16M4 18h16',
 } as const
 
 export type IconName = keyof typeof ICON_PATHS
@@ -126,7 +143,7 @@ export function Card({
     <section
       id={id}
       data-section={section}
-      className={cx('rounded-xl border border-line bg-surface shadow-card', id && 'scroll-mt-6', className)}
+      className={cx('rounded-lg border border-line bg-surface shadow-panel', id && 'scroll-mt-6', className)}
     >
       <CardTopic.Provider value={help ?? section}>{children}</CardTopic.Provider>
     </section>
@@ -148,6 +165,7 @@ export function InfoButton({
   return (
     <button
       type="button"
+      data-noshot
       onClick={onToggle}
       aria-expanded={open}
       aria-controls={panelId}
@@ -165,8 +183,10 @@ export function InfoButton({
 
 /** The explanation the ⓘ button opens, in the card's flow (so it never runs
  * off a phone screen). Esc closes it. */
-export function InfoPanel({ topic, open, onClose, id }: { topic: string; open: boolean; onClose: () => void; id: string }) {
-  const help = tileHelp(topic)
+export function InfoPanel({ topic, open, onClose, id, brief }: { topic: string; open: boolean; onClose: () => void; id: string; brief?: string }) {
+  // A card without a written help entry explains itself with its own
+  // one-line summary (the description under its title), in full.
+  const help = tileHelp(topic) ?? (brief ? { about: brief, read: '' } : undefined)
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -177,23 +197,70 @@ export function InfoPanel({ topic, open, onClose, id }: { topic: string; open: b
   return (
     <div id={id} role="region" aria-label={`About ${topic}`} className="mt-3 rounded-lg border border-line bg-canvas p-3 text-xs leading-relaxed">
       <p className="text-fg">{help.about}</p>
-      <p className="mt-1.5 text-muted">
-        <span className="font-medium text-fg">How to read it: </span>
-        {help.read}
-      </p>
+      {help.read && (
+        <p className="mt-1.5 text-muted">
+          <span className="font-medium text-fg">How to read it: </span>
+          {help.read}
+        </p>
+      )}
       {help.note && <p className="mt-1.5 text-warn">{help.note}</p>}
     </div>
   )
 }
 
 /** Open / closed state and ids for one card's help. */
-export function useCardHelp(topic: string | undefined) {
+export function useCardHelp(topic: string | undefined, brief?: string) {
   const [open, setOpen] = useState(false)
   const panelId = useId()
-  const has = !!tileHelp(topic)
+  const has = !!tileHelp(topic) || !!brief
   const toggle = useCallback(() => setOpen((o) => !o), [])
   const close = useCallback(() => setOpen(false), [])
   return { has, open, toggle, close, panelId }
+}
+
+/** Turns on the card ⋮ menu (export, copy, picture) for cards
+ * that are not on a board, for a whole page: <CardTools>{page}</CardTools>. */
+const CardToolsOn = createContext(false)
+export function CardTools({ children }: { children: ReactNode }) {
+  return <CardToolsOn.Provider value>{children}</CardToolsOn.Provider>
+}
+
+/** A description worth an ⓘ: a sentence about the card, not a count or
+ * status ("12 matching", "3 total"). */
+function isBrief(text: string) {
+  return text.length >= 25 && !/^[\d₹$€£]/.test(text)
+}
+
+/** One line of text that, when it does not fit (laptops), slides slowly to
+ * its end and back so it can be read in full; hovering holds it still.
+ * Phones wrap it instead, and reduced motion keeps it still (the ⓘ and the
+ * tooltip show it whole). */
+export function Ticker({ children, className, title, summary }: { children: ReactNode; className?: string; title?: string; summary?: boolean }) {
+  const box = useRef<HTMLParagraphElement>(null)
+  const text = useRef<HTMLSpanElement>(null)
+  const [shift, setShift] = useState(0)
+  useLayoutEffect(() => {
+    const b = box.current
+    const t = text.current
+    if (!b || !t) return
+    const measure = () => setShift(Math.max(0, Math.ceil(t.offsetWidth - b.clientWidth)))
+    const sizes = new ResizeObserver(measure)
+    sizes.observe(b)
+    sizes.observe(t)
+    measure()
+    return () => sizes.disconnect()
+  }, [])
+  return (
+    <p ref={box} title={title} data-summary={summary || undefined} className={cx('ticker overflow-hidden sm:whitespace-nowrap', className)}>
+      <span
+        ref={text}
+        className={cx('inline-block max-sm:whitespace-normal', shift > 0 && 'ticker-run')}
+        style={shift > 0 ? ({ '--ticker-shift': `-${shift}px`, '--ticker-time': `${Math.max(8, 4 + shift / 25)}s` } as CSSProperties) : undefined}
+      >
+        {children}
+      </span>
+    </p>
+  )
 }
 
 export function CardHeader({
@@ -207,36 +274,143 @@ export function CardHeader({
   actions?: ReactNode
   icon?: IconName
 }) {
-  const topic = useContext(CardTopic)
-  const help = useCardHelp(topic)
+  // Help topic: the card's section, else its title; a card with no written
+  // help still gets the ⓘ, showing its one-line summary in full.
+  const section = useContext(CardTopic)
+  const named = typeof title === 'string' ? title : undefined
+  const topic = tileHelp(section) ? section : tileHelp(named) ? named : (section ?? named)
+  const brief = typeof description === 'string' && isBrief(description) ? description : undefined
+  const help = useCardHelp(topic, brief)
+  const board = useBoardItem()
+  const tag = useContext(CardTag)
+  const claim = board?.claimHeader
+  useEffect(() => claim?.(), [claim])
+  const tools = useContext(CardToolsOn) && !board
+  const headerRef = useRef<HTMLElement>(null)
+  const { t } = useTranslation('app')
+  // One thin row (the panel header from the layout plan): title, then the
+  // description in faint text beside it (full text on hover), ⓘ, and the
+  // actions on the right. On phones the description drops to its own line.
   return (
-    <header className="border-b border-line px-5 py-4">
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex min-w-0 items-start gap-3">
-          {icon && (
-            <span className="mt-0.5 rounded-md bg-raised p-1.5 text-muted">
-              <Icon name={icon} />
-            </span>
+    <header ref={headerRef} className="border-b border-line px-4 py-2">
+      <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-0.5 sm:flex-nowrap">
+          {board && !board.expanded && (
+            <button
+              type="button"
+              data-noshot
+              {...board.grip}
+              title={t('board.drag')}
+              aria-label={t('board.drag')}
+              className="-ms-2 hidden h-6 w-4 shrink-0 cursor-grab touch-none place-items-center rounded text-faint transition-colors group-hover/card:text-accent-fg hover:text-fg active:cursor-grabbing lg:grid"
+            >
+              <Icon name="grip" className="h-4 w-4" />
+            </button>
           )}
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold">{title}</h2>
-              {help.has && topic && (
-                <InfoButton topic={topic} open={help.open} onToggle={help.toggle} panelId={help.panelId} />
-              )}
-            </div>
-            {description && <p className="mt-0.5 text-xs text-muted">{description}</p>}
-          </div>
+          {icon && <Icon name={icon} className="h-4 w-4 text-faint" />}
+          <h2 className="min-w-0 shrink-0 text-sm font-semibold sm:max-w-[60%] sm:truncate">{title}</h2>
+          {tag && <span className="shrink-0 rounded bg-raised px-1.5 py-0.5 font-mono text-xs text-muted">{tag}</span>}
+          {board && !board.noRefresh && <FreshDot controls={board} />}
+          {help.has && topic && (
+            <InfoButton topic={topic} open={help.open} onToggle={help.toggle} panelId={help.panelId} />
+          )}
+          {description && (
+            <Ticker summary className="min-w-0 basis-full text-xs text-faint sm:basis-auto" title={typeof description === 'string' ? description : undefined}>
+              {description}
+            </Ticker>
+          )}
         </div>
-        {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+        {(actions || board || tools) && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {actions}
+            {tools && (
+              <span data-noshot>
+                <StandaloneCardMenu element={() => headerRef.current?.closest('section') ?? null} />
+              </span>
+            )}
+            {board && (
+              <span data-noshot className="hidden items-center gap-0.5 lg:flex">
+                {!board.expanded && (
+                  <button
+                    type="button"
+                    onClick={board.toggleWide}
+                    title={board.wide ? t('board.half') : t('board.full')}
+                    aria-label={board.wide ? t('board.half') : t('board.full')}
+                    className="grid h-7 w-7 place-items-center rounded-md text-faint hover:bg-raised hover:text-fg"
+                  >
+                    <Icon name={board.wide ? 'half' : 'full'} className="h-4 w-4" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={board.toggleExpand}
+                  title={board.expanded ? t('board.shrink') : t('board.expand')}
+                  aria-label={board.expanded ? t('board.shrink') : t('board.expand')}
+                  className="grid h-7 w-7 place-items-center rounded-md text-faint hover:bg-raised hover:text-fg"
+                >
+                  <Icon name={board.expanded ? 'shrink' : 'expand'} className="h-4 w-4" />
+                </button>
+              </span>
+            )}
+            {board?.edit && (
+              <button
+                type="button"
+                onClick={board.edit}
+                data-noshot
+                title={t('cards.edit')}
+                aria-label={t('cards.edit')}
+                className="grid h-7 w-7 place-items-center rounded-md text-faint hover:bg-raised hover:text-fg"
+              >
+                <Icon name="pencil" className="h-4 w-4" />
+              </button>
+            )}
+            {board && <CardMenu controls={board} />}
+          </div>
+        )}
       </div>
-      {topic && <InfoPanel topic={topic} open={help.open} onClose={help.close} id={help.panelId} />}
+      {topic && <InfoPanel topic={topic} brief={brief} open={help.open} onClose={help.close} id={help.panelId} />}
     </header>
   )
 }
 
+/** One Save for a page of cards: floats at the bottom of the screen while
+ * there are unsaved changes, so it is in reach whichever card was edited. */
+export function SaveDock({
+  dirty,
+  saving,
+  onSave,
+  onReset,
+  canSave = true,
+  label,
+  extra,
+}: {
+  dirty: boolean
+  saving: boolean
+  onSave: () => void
+  onReset: () => void
+  canSave?: boolean
+  label?: ReactNode
+  extra?: ReactNode
+}) {
+  if (!dirty) return null
+  return (
+    <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-accent/40 bg-surface px-4 py-3 shadow-xl md:bottom-4">
+      <span className="text-sm text-muted">{label ?? 'Unsaved changes'}</span>
+      <div className="flex gap-2">
+        {extra}
+        <Button variant="ghost" size="sm" onClick={onReset}>
+          Reset
+        </Button>
+        <Button size="sm" loading={saving} disabled={!canSave} onClick={onSave}>
+          Save
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 export function CardBody({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cx('p-5', className)}>{children}</div>
+  return <div className={cx('p-4', className)}>{children}</div>
 }
 
 /* ---------------------------------------------------------------- buttons */
@@ -583,12 +757,15 @@ export function EmptyState({
 
 /** A list or table that scrolls inside its own box once it outgrows
  * `maxHeight` (default about ten rows), so the card around it keeps its
- * height; table headers stay visible while scrolling. */
+ * height; table headers stay visible while scrolling. On a board the box
+ * may grow (--grow) to fill space beside a taller card. */
 export function ScrollBox({ children, className, maxHeight = '27rem' }: { children: ReactNode; className?: string; maxHeight?: string }) {
   return (
     <div
       data-scrollbox
-      style={{ maxHeight }}
+      // --grow: extra room the board gives a card that ends beside a taller
+      // one (see packBoard), so the list fills it instead of leaving a gap.
+      style={{ maxHeight: `calc(${maxHeight} + var(--grow, 0px))` }}
       className={cx('overflow-y-auto overscroll-contain [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-[1] [&_thead]:bg-surface', className)}
     >
       {children}

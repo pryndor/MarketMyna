@@ -1,12 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   CandlestickSeries,
-  ColorType,
-  CrosshairMode,
   HistogramSeries,
   LineSeries,
   LineStyle,
-  createChart,
   createSeriesMarkers,
   type ISeriesApi,
   type UTCTimestamp,
@@ -14,11 +11,8 @@ import {
 import type { Bar, ChartData } from '../../api/trade'
 import { compact, num, pct } from '../../lib/format'
 import { useTheme } from '../../lib/theme'
+import { chartColors, createCandleChart } from '../../lib/chart'
 import { SERIES_COLORS, type PriceLevel } from './shared'
-
-function cssVar(name: string, fallback: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
-}
 
 /** Candles + volume + indicator overlays + horizontal levels (pivots,
  * alerts, buy/sell points). Click anywhere to pick that price. */
@@ -40,7 +34,9 @@ export default function TradeChart({
   const [hover, setHover] = useState<Bar | null>(null)
   const theme = useTheme()
   const pickRef = useRef(onPick)
-  pickRef.current = onPick
+  useLayoutEffect(() => {
+    pickRef.current = onPick
+  })
   const candlesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
   const lastBarRef = useRef<Bar | null>(null)
   // Zoom / scroll survive the periodic data refresh of the same chart.
@@ -49,19 +45,8 @@ export default function TradeChart({
   useEffect(() => {
     const el = container.current
     if (!el || data.bars.length === 0) return
-    const up = cssVar('--color-up', '#34d399')
-    const down = cssVar('--color-down', '#fb8a8a')
-    const faint = cssVar('--color-faint', '#8c95aa')
-    const line = cssVar('--color-line', '#2a3142')
-
-    const chart = createChart(el, {
-      autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: faint, fontSize: 11 },
-      grid: { vertLines: { visible: false }, horzLines: { color: line } },
-      rightPriceScale: { borderVisible: false },
-      timeScale: { borderVisible: false, timeVisible: intraday, secondsVisible: false, rightOffset: 4 },
-      crosshair: { mode: CrosshairMode.Normal },
-    })
+    const { up, down, faint } = chartColors()
+    const chart = createCandleChart(el, intraday, 4)
 
     const candles = chart.addSeries(CandlestickSeries, {
       upColor: up,

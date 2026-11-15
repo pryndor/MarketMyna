@@ -27,8 +27,10 @@ export default function TradeSetupCard({ symbol, market }: { symbol: string; mar
   }, [symbol, market])
 
   const q = new URLSearchParams({ symbol, market })
-  const links: Array<[string, string, 'candles' | 'bell' | 'shield']> = [
+  const links: Array<[string, string, 'candles' | 'bell' | 'shield' | 'grid']> = [
     ['chart', 'Intraday chart', 'candles'],
+    // Option chains: NSE indices and F&O stocks, US listed symbols.
+    ...(market === 'india' || market === 'us' ? [['options', 'Option chain', 'grid'] as ['options', string, 'grid']] : []),
     ['alerts', 'Set alert', 'bell'],
     ['size', 'Position size', 'shield'],
   ]
@@ -75,7 +77,7 @@ function Setup({ row }: { row: SmartRow }) {
     <div className="space-y-5">
       <LevelBar row={row} />
 
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm @md:grid-cols-4">
         <Fact label="ATR (14 days)" value={row.atr != null && price ? `${num(row.atr)} (${num((row.atr / price) * 100, 1)}%)` : '—'} hint="Average daily move: size stops in ATRs, not fixed %" />
         <Fact label="RSI (14)" value={<RsiValue rsi={row.rsi} />} />
         <Fact

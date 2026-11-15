@@ -12,7 +12,7 @@ import ScannerTab from '../components/trade/ScannerTab'
 import ChartTab from '../components/trade/ChartTab'
 import JournalTab, { emptyDraft, type JournalDraft } from '../components/trade/JournalTab'
 import SizerTab, { type TradePlan } from '../components/trade/SizerTab'
-import { Alert, Button, PageHeader, Segmented, Select } from '../components/ui'
+import { Alert, Button, CardTools, PageHeader, Segmented, Select } from '../components/ui'
 import { MARKETS } from '../lib/options'
 import { resolveSymbol } from '../lib/symbolMarket'
 
@@ -85,7 +85,9 @@ export default function TradePage() {
   }
 
   return (
-    <div>
+    // Tool layouts stay as they are; every titled card gets the ⋮ menu (export, picture, share).
+    <CardTools>
+    <div data-shot-context={symbol}>
       <PageHeader
         title="Trade"
         description="Charts, scanner, alerts, options, backtests, position sizing, journal and daily risk. Read-only: MarketMyna never places orders."
@@ -161,5 +163,6 @@ export default function TradePage() {
       )}
       {tab === 'journal' && <JournalTab draft={draft} setDraft={setDraft} />}
     </div>
+    </CardTools>
   )
 }

@@ -108,7 +108,7 @@ export default function EstimatesCard({ symbol, market }: { symbol: string; mark
             {data.history.length > 0 && (
               <div>
                 <div className="mb-2 text-xs font-medium text-muted">Recent quarters: actual vs expected EPS</div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2 @md:grid-cols-4">
                   {data.history.map((h) => (
                     <div key={h.quarter} className="rounded-lg bg-canvas px-3 py-2 text-xs">
                       <div className="text-faint">{h.quarter}</div>

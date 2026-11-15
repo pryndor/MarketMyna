@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { searchListings, type Listing } from '../api/listings'
 import { cx } from '../lib/cx'
 import { labelFor, MARKETS } from '../lib/options'
@@ -27,6 +27,7 @@ export default function SymbolSearch({
   autoFocus,
   className,
   detect,
+  dropUp = false,
 }: {
   value: string
   onChange: (text: string) => void
@@ -40,6 +41,8 @@ export default function SymbolSearch({
   className?: string
   /** The page's picked market and a setter: called when a typed symbol belongs to another market. */
   detect?: { current: string; onDetect: (market: string) => void }
+  /** Open the results above the box (e.g. a search bar at the bottom of a phone screen). */
+  dropUp?: boolean
 }) {
   const [results, setResults] = useState<Listing[]>([])
   const [open, setOpen] = useState(false)
@@ -52,7 +55,9 @@ export default function SymbolSearch({
   const scope = detect || market === 'global' ? 'all' : market
   // Read in the search callback without restarting the search when they change.
   const detectRef = useRef(detect)
-  detectRef.current = detect
+  useLayoutEffect(() => {
+    detectRef.current = detect
+  })
   const excludeKey = exclude.join(',')
 
   useEffect(() => {
@@ -146,7 +151,10 @@ export default function SymbolSearch({
         <ul
           id={listId}
           role="listbox"
-          className="absolute z-30 mt-1 max-h-80 w-full overflow-auto rounded-lg border border-line-strong bg-raised py-1 shadow-xl"
+          className={cx(
+            'absolute z-30 w-full overflow-auto rounded-lg border border-line-strong bg-raised py-1 shadow-xl',
+            dropUp ? 'bottom-full mb-1 max-h-[min(20rem,55vh)]' : 'mt-1 max-h-80',
+          )}
         >
           {results.length === 0 ? (
             <li className="px-3 py-2 text-xs text-muted">

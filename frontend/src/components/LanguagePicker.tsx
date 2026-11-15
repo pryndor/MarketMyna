@@ -22,7 +22,7 @@ function Flag({ code }: { code: Language }) {
 /** Flag and language name, opening a list of every language with its flag, each in its own script.
  *  On phones (and always when `compact`) the button shows just the flag and the language code.
  *  The list opens up when the button sits low on the screen (sidebar footer), down otherwise. */
-export default function LanguagePicker({ className, compact = false }: { className?: string; compact?: boolean }) {
+export default function LanguagePicker({ className, compact = false, flagOnly = false }: { className?: string; compact?: boolean; flagOnly?: boolean }) {
   const { t, i18n } = useTranslation()
   const current = LANGUAGES.find((l) => l.code === i18n.resolvedLanguage) ?? LANGUAGES[0]
   const [open, setOpen] = useState(false)
@@ -82,13 +82,15 @@ export default function LanguagePicker({ className, compact = false }: { classNa
         )}
       >
         <Flag code={current.code} />
-        <span className={cx('text-xs font-semibold uppercase', !compact && 'sm:hidden')}>{current.code}</span>
+        {!flagOnly && <span className={cx('text-xs font-semibold uppercase', !compact && 'sm:hidden')}>{current.code}</span>}
         {!compact && (
           <span lang={current.tag} className="hidden flex-1 text-start sm:inline">
             {current.name}
           </span>
         )}
-        <Icon name="chevron" className={cx('h-3.5 w-3.5 shrink-0 opacity-70 transition-transform', open ? '-rotate-90' : 'rotate-90', !compact && 'hidden sm:block')} />
+        {!flagOnly && (
+          <Icon name="chevron" className={cx('h-3.5 w-3.5 shrink-0 opacity-70 transition-transform', open ? '-rotate-90' : 'rotate-90', !compact && 'hidden sm:block')} />
+        )}
       </button>
       {open && (
         <ul

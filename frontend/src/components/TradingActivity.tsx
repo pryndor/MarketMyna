@@ -1,29 +1,35 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { getTradingActivity, type BookLevel, type TradingActivity as Activity } from '../api/listings'
 import { getTradeChart, type Bar as Candle } from '../api/trade'
 import { cx } from '../lib/cx'
 import { compact, num } from '../lib/format'
-import { Skeleton } from './ui'
+import { Card, CardBody, CardHeader, Skeleton } from './ui'
+import { InsightActive } from '../lib/insight'
 
 const LIVE_MS = 1000 // the server answers from its shared cache, so this is cheap
 const IDLE_MS = 30_000 // market closed or tab hidden
 const BARS_MS = 60_000
 
+/** On screen: the browser tab is showing and so is this panel's view
+ * (Analyze keeps hidden views mounted; InsightActive is false there). */
 function useVisible(): boolean {
+  const onScreen = useContext(InsightActive)
   const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden')
   useEffect(() => {
     const on = () => setVisible(document.visibilityState !== 'hidden')
     document.addEventListener('visibilitychange', on)
     return () => document.removeEventListener('visibilitychange', on)
   }, [])
-  return visible
+  return visible && onScreen
 }
 
 /** Poll `load` every `ms` (re-read each round), keeping the last good answer. */
 function usePoll<T>(load: (signal: AbortSignal) => Promise<T>, deps: unknown[], ms: (data: T | null) => number) {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Restarted by the caller's `deps` (see the end of the effect).
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     setData(null)
     setError(null)
@@ -52,6 +58,8 @@ function usePoll<T>(load: (signal: AbortSignal) => Promise<T>, deps: unknown[], 
       controller?.abort()
       clearTimeout(timer)
     }
+    // The caller lists what restarts the poll (symbol, market, visible).
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, deps)
   return { data, error }
 }
@@ -155,26 +163,49 @@ export default function TradingActivity({ symbol, market }: { symbol: string; ma
   const day = bars.data ?? []
   const lastDay = day.length ? new Date(day[day.length - 1].time * 1000).toISOString().slice(0, 10) : null
   const session = day.filter((b) => new Date(b.time * 1000).toISOString().slice(0, 10) === lastDay)
+  // Worked out from the 5-minute bars, so every market shows the same figures
+  // (the live feed's own numbers win where it has them).
+  const barVolume = session.reduce((t, b) => t + b.volume, 0)
+  const upVolume = session.reduce((t, b) => t + (b.close >= b.open ? b.volume : 0), 0)
+  const barAvg = barVolume ? session.reduce((t, b) => t + ((b.high + b.low + b.close) / 3) * b.volume, 0) / barVolume : null
+  const busiest = session.reduce<Candle | null>((top, b) => (!top || b.volume > top.volume ? b : top), null)
+  const upShare = barVolume ? (upVolume / barVolume) * 100 : 50
+  const volume = q?.volume ?? (barVolume || null)
+  const avgPrice = q?.avg_price ?? barAvg
+  const clock = (t: number) => new Date(t * 1000).toISOString().slice(11, 16)
+  const waiting = !live.data && !live.error && !bars.data
 
   return (
-    <div className="mt-5 space-y-4 border-t border-line pt-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-sm font-semibold">Trading activity</h3>
-        {live.data && (
-          <span className="flex items-center gap-1.5 text-[11px] text-faint">
-            <span className={cx('h-1.5 w-1.5 rounded-full', live.data.open ? 'animate-pulse bg-up' : 'bg-faint')} />
-            {live.data.open ? `Live · ${live.data.source}` : 'Market closed · last session'}
-          </span>
-        )}
-      </div>
+    <Card id="section-activity" section="Trading activity">
+      <CardHeader
+        title="Trading activity" description="Today's buying and selling: the order book and volume through the day"
+        actions={
+          live.data && (
+            <span className="flex items-center gap-1.5 text-[11px] text-faint">
+              <span className={cx('h-1.5 w-1.5 rounded-full', live.data.open ? 'animate-pulse bg-up' : 'bg-faint')} />
+              {live.data.open ? `Live · ${live.data.source}` : 'Market closed · last session'}
+            </span>
+          )
+        }
+      />
+      <CardBody className="space-y-4">
 
-      <div className="grid grid-cols-2 gap-x-8 gap-y-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-x-8 gap-y-3 @md:grid-cols-4">
         <Figure
-          label="Volume today"
-          value={live.data ? compact(q?.volume) : <Skeleton className="mt-1 h-5 w-16" />}
-          sub={q?.last_qty ? `last trade ${q.last_qty.toLocaleString()} shares` : ' '}
+          label="Volume"
+          value={waiting ? <Skeleton className="mt-1 h-5 w-16" /> : volume != null ? compact(volume) : '—'}
+          sub={q?.last_qty ? `last trade ${q.last_qty.toLocaleString()} shares` : volume != null ? (live.data?.open ? 'shares today' : 'shares, last session') : ' '}
         />
-        {q?.avg_price != null && <Figure label="Average traded price" value={num(q.avg_price)} sub="volume-weighted, today" />}
+        <Figure
+          label="Avg. traded price"
+          value={waiting ? <Skeleton className="mt-1 h-5 w-16" /> : avgPrice != null ? num(avgPrice) : '—'}
+          sub={avgPrice != null ? 'volume-weighted' : ' '}
+        />
+        <Figure
+          label="Busiest 5 min"
+          value={waiting ? <Skeleton className="mt-1 h-5 w-16" /> : busiest?.volume ? clock(busiest.time) : '—'}
+          sub={busiest?.volume ? `${compact(busiest.volume)} shares` : ' '}
+        />
         {india && (
           <Figure
             label="Delivery"
@@ -193,7 +224,25 @@ export default function TradingActivity({ symbol, market }: { symbol: string; ma
         )}
       </div>
 
-      {india && (
+      {barVolume > 0 && (
+        <div>
+          <div className="mb-1 flex justify-between text-xs">
+            <span className="text-up">
+              Volume on rising bars <b className="tabular">{compact(upVolume)}</b> ({num(upShare, 0)}%)
+            </span>
+            <span className="text-down">
+              ({num(100 - upShare, 0)}%) <b className="tabular">{compact(barVolume - upVolume)}</b> on falling bars
+            </span>
+          </div>
+          <div className="flex h-2.5 overflow-hidden rounded-full bg-raised" role="img" aria-label={`Rising ${num(upShare, 0)}%, falling ${num(100 - upShare, 0)}%`}>
+            <div className="bg-up transition-[width] duration-500" style={{ width: `${upShare}%` }} />
+            <div className="flex-1 bg-down" />
+          </div>
+          <p className="mt-1 text-[11px] text-faint">Shares traded in 5-minute spells that closed higher vs lower: who pushed harder this session.</p>
+        </div>
+      )}
+
+      {india ? (
         hasBook ? (
           <div className="space-y-3">
             <div>
@@ -212,7 +261,7 @@ export default function TradingActivity({ symbol, market }: { symbol: string; ma
               <p className="mt-1 text-[11px] text-faint">Total shares in pending buy and sell orders on the exchange right now.</p>
             </div>
             {book && (
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 @md:grid-cols-2">
                 <BookSide levels={book.buy} side="buy" max={maxLevel} />
                 <BookSide levels={book.sell} side="sell" max={maxLevel} />
               </div>
@@ -227,6 +276,10 @@ export default function TradingActivity({ symbol, market }: { symbol: string; ma
             </p>
           )
         )
+      ) : (
+        <p className="text-xs text-faint">
+          Buyers and sellers waiting (the live order book) are shown for Indian shares; this exchange's feed does not publish them.
+        </p>
       )}
 
       <div>
@@ -270,6 +323,7 @@ export default function TradingActivity({ symbol, market }: { symbol: string; ma
         </div>
         <p className="mt-1 text-[11px] text-faint">Green: the price closed higher in that 5 minutes, red: lower.</p>
       </div>
-    </div>
+      </CardBody>
+    </Card>
   )
 }

@@ -10,6 +10,7 @@ import CountryMacro from './CountryMacro'
 import CrudeSensitivity from './CrudeSensitivity'
 import DealsCard from './DealsCard'
 import FundRotation from './FundRotation'
+import CardBoard from './CardBoard'
 import HotStocks from './HotStocks'
 import IndiaFlows from './IndiaFlows'
 import IndiaRatesCard from './IndiaRatesCard'
@@ -22,11 +23,11 @@ import ScreensCard from './ScreensCard'
 import SectorRotation from './SectorRotation'
 import WatchLists from './WatchLists'
 import WorldMarkets from './WorldMarkets'
-import { AreaLayout, NavGroup, NavItem } from './AreaNav'
+import { AreaLayout, NavGroup, NavItem, OverflowTabs } from './AreaNav'
 import { Card, type IconName } from './ui'
 
 type TabId =
-  | 'hot_trade' | 'hot_invest' | 'watch' | 'ideas' | 'pulse' | 'rotation' | 'funds' | 'deals' | 'screens' | 'rates'
+  | 'hot_trade' | 'hot_invest' | 'watch' | 'ideas' | 'pulse' | 'rotation' | 'funds' | 'deals' | 'screens' | 'custom' | 'rates'
   | 'mood' | 'flows' | 'world' | 'valuation' | 'macro' | 'countries' | 'commodities' | 'oil'
 
 // Tab names (and the lower-case form for "Showing …") live in locales/<lang>/markets.json under "insights.tabs".
@@ -39,6 +40,8 @@ type Tab = {
   /** Only in this side of the app (untagged = both). */
   section?: Section
   group: Group
+  /** The view draws its own cards (a CardBoard), so it gets no outer card. */
+  bare?: boolean
   render: (market: string, onCategory: (category: string) => void) => ReactNode
 }
 
@@ -51,25 +54,29 @@ type Group = 'stocks' | 'markets' | 'economy'
 const GROUPS: Group[] = ['stocks', 'markets', 'economy']
 const TABS: Tab[] = [
   // First in each area: hot stocks matched to how that side of the app invests.
-  { id: 'hot_trade', group: 'stocks', section: 'trader', icon: 'radar', except: ['all'],
+  { id: 'hot_trade', group: 'stocks', section: 'trader', icon: 'radar', bare: true, except: ['all'],
     render: (m) => <HotStocks market={m} area="trader" /> },
-  { id: 'hot_invest', group: 'stocks', section: 'investor', icon: 'star', except: ['all'],
+  { id: 'hot_invest', group: 'stocks', section: 'investor', icon: 'star', bare: true, except: ['all'],
     render: (m) => <HotStocks market={m} area="investor" /> },
-  // Stocks to watch (today / week / month) and new ideas; AI notes need an AI model.
-  { id: 'watch', group: 'stocks', icon: 'eye', markets: ['india', 'us', 'china_a', 'hong_kong'],
+  // Stocks to watch (today / week / month); AI notes need an AI model.
+  { id: 'watch', group: 'stocks', icon: 'eye', bare: true, markets: ['india', 'us', 'china_a', 'hong_kong'],
     render: (m) => <WatchLists market={m} /> },
-  { id: 'ideas', group: 'stocks', icon: 'star', markets: ['india', 'us', 'china_a', 'hong_kong'],
-    render: (m) => <WatchLists market={m} ideas /> },
-  { id: 'pulse', group: 'stocks', icon: 'analyze', except: ['all'],
+  // New stock ideas on its own too (the same lists as Stocks to watch -> New ideas), one click away.
+  { id: 'ideas', group: 'stocks', icon: 'star', bare: true, markets: ['india', 'us', 'china_a', 'hong_kong'],
+    render: (m) => <WatchLists market={m} fixedPeriod="ideas" ideasOnly /> },
+  { id: 'pulse', group: 'stocks', icon: 'analyze', except: ['all'], bare: true,
     render: (m, onCategory) => <MarketPulse market={m} onCategory={onCategory} /> },
-  { id: 'rotation', group: 'stocks', section: 'investor', icon: 'refresh', markets: ['india', 'us', 'china_a', 'hong_kong', 'crypto'],
+  { id: 'rotation', group: 'stocks', section: 'investor', icon: 'refresh', bare: true, markets: ['india', 'us', 'china_a', 'hong_kong', 'crypto'],
     render: (m) => <SectorRotation market={m} /> },
-  { id: 'funds', group: 'stocks', section: 'investor', icon: 'portfolio', markets: [...INDIA, 'us', 'hong_kong', 'china_a'],
+  { id: 'funds', group: 'stocks', section: 'investor', icon: 'portfolio', bare: true, markets: [...INDIA, 'us', 'hong_kong', 'china_a'],
     render: (m) => (INDIA.includes(m) ? <FundRotation /> : <FundRotation market={m} />) },
   { id: 'deals', group: 'stocks', section: 'trader', icon: 'portfolio', markets: ['india', 'us', 'china_a', 'hong_kong', 'crypto'],
     render: (m) => (m === 'india' ? <DealsCard /> : <BigTradesCard market={m} />) },
-  { id: 'screens', group: 'stocks', section: 'investor', icon: 'filter', markets: ['india', 'us', 'hong_kong', 'china_a', 'crypto'],
+  { id: 'screens', group: 'stocks', section: 'investor', icon: 'filter', bare: true, markets: ['india', 'us', 'hong_kong', 'china_a', 'crypto'],
     render: (m) => <ScreensCard market={m} /> },
+  // The screen builder: stocks only (coins and ETFs have no fundamentals).
+  { id: 'custom', group: 'stocks', section: 'investor', icon: 'pencil', bare: true, markets: ['india', 'us', 'hong_kong', 'china_a'],
+    render: (m) => <ScreensCard market={m} builder /> },
   { id: 'rates', group: 'economy', section: 'investor', icon: 'grid', markets: [...INDIA, 'us', 'hong_kong', 'china_a', 'crypto'],
     render: (m) => (INDIA.includes(m) ? <IndiaRatesCard /> : <RatesCard market={m} />) },
   { id: 'mood', group: 'markets', icon: 'radar', markets: ['india', 'us', 'hong_kong', 'china_a', 'crypto'],
@@ -163,16 +170,52 @@ export default function MarketArea({
   }
 
   return (
-    <AreaLayout label={t('insights.title')} nav={nav}>
+    <AreaLayout
+      label={t('insights.title')}
+      nav={nav}
+      top={
+        <OverflowTabs
+          label={t('insights.title')}
+          storageKey="markets"
+          active={active}
+          onSelect={onView}
+          moreLabel={t('insights.more')}
+          groups={[{ id: '', label: '' }, ...GROUPS.map((g) => ({ id: g, label: t(`insights.groups.${g}`) }))]}
+          items={[
+            { id: 'list', label: t('insights.list'), icon: 'grid' },
+            ...GROUPS.flatMap((g) =>
+              tabs.filter((tab) => tab.group === g).map((tab) => ({ id: tab.id, label: t(`insights.tabs.${tab.id}.label`), icon: tab.icon, group: g })),
+            ),
+          ]}
+        />
+      }
+    >
       <div hidden={active !== 'list'}>{list}</div>
       {tabs
         .filter((tab) => visited.includes(tab.id) || tab.id === active)
         .map((tab) => (
           <div key={`${market}:${tab.id}`} hidden={tab.id !== active}>
-            <Card className="overflow-hidden">
-              {/* Hidden views stay mounted but stop refreshing their prices. */}
+            {/* Hidden views stay mounted but stop refreshing their prices. */}
+            {tab.bare ? (
               <InsightActive.Provider value={tab.id === active}>{tab.render(market, onCategory)}</InsightActive.Provider>
-            </Card>
+            ) : (
+              // One view on its own board: the same card controls as every other
+              // board (move, size, expand, refresh, export, picture, share).
+              <CardBoard
+                board={`markets.view.${tab.id}`}
+                items={[
+                  {
+                    id: tab.id,
+                    wide: true,
+                    node: (
+                      <Card className="overflow-hidden">
+                        <InsightActive.Provider value={tab.id === active}>{tab.render(market, onCategory)}</InsightActive.Provider>
+                      </Card>
+                    ),
+                  },
+                ]}
+              />
+            )}
           </div>
         ))}
     </AreaLayout>

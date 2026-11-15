@@ -39,14 +39,6 @@
     "account": {
       "label": "账户设置",
       "short": "账户"
-    },
-    "admin": {
-      "label": "管理",
-      "short": "管理"
-    },
-    "security": {
-      "label": "安全",
-      "short": "安全"
     }
   },
   "mainNav": "主菜单",
@@ -70,7 +62,7 @@
       "off": "定时任务已关闭"
     },
     "update": "有可用更新",
-    "updateFound": {"title": "发现更新", "release": "MarketMyna {{version}} 已发布", "code": "GitHub 上有更新的代码", "view": "查看"}
+    "updateFound": { "title": "发现更新", "release": "MarketMyna {{version}} 已发布", "code": "GitHub 上有更新的代码", "view": "查看" }
   },
   "area": {
     "label": "版块",
@@ -79,7 +71,10 @@
     "named": "{{area}}版块",
     "youAreIn": "你正在使用{{area}}视图",
     "switchTo": "切换到{{area}}视图",
-    "switch": "切换"
+    "switch": "切换",
+    "switched": "已切换到{{area}}视图",
+    "otherHint": "{{area}}视图的页面；打开即切换",
+    "opensIn": "{{page}}（打开{{area}}视图）"
   },
   "time": {
     "never": "从未",
@@ -111,5 +106,104 @@
     "inList": "已在自选中 - 点击修改",
     "add": "加入自选",
     "addTo": "将 {{symbol}} 加入…"
+  },
+  "go": { "title": "前往", "placeholder": "输入页面、市场视图或股票", "pages": "页面", "views": "市场视图", "stocks": "股票", "none": "没有匹配项", "hint": "↑ ↓ 移动 · Enter 打开 · Esc 关闭" },
+  "board": {
+    "reset": "重置卡片布局",
+    "drag": "拖动以移动此卡片",
+    "half": "半宽",
+    "full": "全宽",
+    "expand": "展开",
+    "shrink": "返回页面 (Esc)",
+    "more": "更多",
+    "refresh": "重新加载",
+    "loadedNow": "刚刚加载",
+    "loadedAgo_other": "{{count}} 分钟前加载",
+    "copy": "复制为文本",
+    "copied": "已复制",
+    "copyFailed": "无法复制",
+    "downloadImage": "下载图片",
+    "copyImage": "复制图片",
+    "imageCopied": "图片已复制，可粘贴到聊天中",
+    "imageFailed": "无法生成图片：{{error}}",
+    "hide": "隐藏卡片",
+    "show": "显示",
+    "showAll": "显示全部卡片",
+    "dragTab": "拖动以移动此标签",
+    "resetTabs": "重置标签顺序",
+    "dragTip": "提示：拖动任意标签或卡片的手柄，按你的方式排列页面。",
+    "gotIt": "知道了",
+    "hiddenCount_other": "{{count}} 张隐藏的卡片",
+    "format": { "xlsx": "Excel (.xlsx)", "csv": "CSV", "pdf": "PDF" }
+  },
+  "cards": {
+    "addButton": "添加卡片",
+    "addTitle": "添加卡片",
+    "editTitle": "编辑卡片",
+    "addIntro": "用你想关注的内容创建一张卡片，它会留在这个看板上。",
+    "shelfHint": "将卡片拖到面板上，或点击添加到末尾。",
+    "whatLabel": "卡片显示什么",
+    "kind": { "list": "股票列表", "tiles": "股票小卡", "stock": "单只股票的卡片" },
+    "kindHint": { "list": "一张包含你所选数据的股票表格", "tiles": "每只股票一个小卡片", "stock": "为你选的股票放一张任意分析卡片" },
+    "whichStocks": "哪些股票",
+    "source": { "portfolio": "投资组合", "watchlist": "自选列表", "pick": "自选股票" },
+    "noPortfolios": "还没有投资组合。请在投资组合页面创建。",
+    "noWatchlists": "还没有自选列表。",
+    "searchStock": "搜索股票、ETF 或加密货币",
+    "removeStock": "移除 {{symbol}}",
+    "details": "显示的数据",
+    "detailsHint": "列按你选择的顺序显示。",
+    "portfolioOnly": "仅适用于投资组合",
+    "stock": "股票",
+    "change": "更换",
+    "whichCard": "哪张卡片",
+    "name": "卡片名称",
+    "add": "添加卡片",
+    "save": "保存",
+    "cancel": "取消",
+    "remove": "删除卡片",
+    "edit": "编辑卡片",
+    "myStocks": "我的股票",
+    "fromPortfolio": "投资组合：{{name}}",
+    "fromWatchlist": "自选列表：{{name}}",
+    "fromPicked": "自选股票",
+    "count_other": "{{count}} 只股票",
+    "noStocks": "这里还没有股票。",
+    "mineEmpty": "创建你自己的卡片",
+    "mineEmptyHint": "在这里关注一个投资组合、自选列表或任意股票，显示你选择的数据。点击股票即可打开。",
+    "field": {
+      "price": "价格",
+      "change_percent": "当日 %",
+      "change": "当日涨跌",
+      "shares": "股数",
+      "value": "市值",
+      "gain_percent": "收益 %",
+      "gain": "收益",
+      "weight": "占比",
+      "range52": "52 周区间",
+      "high_52w": "52 周最高",
+      "low_52w": "52 周最低",
+      "market_cap": "总市值",
+      "sector": "行业",
+      "volume": "成交量"
+    },
+    "pin": {
+      "chart": "价格图表",
+      "activity": "交易活动",
+      "sector": "行业",
+      "technical": "技术面",
+      "risk": "风险",
+      "news": "新闻",
+      "fundamentals": "基本面",
+      "meter": "估值仪表",
+      "dcf": "DCF 价值",
+      "peers": "同行",
+      "estimates": "分析师预测",
+      "dividends": "股息",
+      "earnings": "财报",
+      "statements": "财务报表",
+      "ethical": "道德检查",
+      "mood": "社交情绪"
+    }
   }
 }

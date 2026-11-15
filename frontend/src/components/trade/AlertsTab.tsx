@@ -143,7 +143,7 @@ export default function AlertsTab({
     <div className="grid gap-6 xl:grid-cols-[360px_minmax(0,1fr)]">
       <div className="space-y-6">
         <Card>
-          <CardHeader title="New alert" icon="bell" />
+          <CardHeader title="New alert" description="Get told when a stock crosses a price or moves by the amount you set" icon="bell" />
           <CardBody className="space-y-4">
             <div className="grid grid-cols-[minmax(0,1fr)_120px] gap-2">
               <Field label="Symbol">
@@ -207,7 +207,7 @@ export default function AlertsTab({
         </Card>
 
         <Card>
-          <CardHeader title="Monitor" />
+          <CardHeader title="Monitor" description="Whether your alerts are being checked right now, and how often" />
           <CardBody className="space-y-3 text-xs text-muted">
             <div className="flex items-center gap-2 text-sm text-fg">
               <StatusDot tone={monitor?.running ? 'up' : 'down'} />
@@ -278,7 +278,7 @@ export default function AlertsTab({
         </Card>
 
         <Card>
-          <CardHeader title="Recent triggers" />
+          <CardHeader title="Recent triggers" description="Alerts that fired lately, newest first" />
           {events.length === 0 ? (
             <CardBody>
               <p className="text-xs text-muted">Fired alerts appear here with where they were sent.</p>

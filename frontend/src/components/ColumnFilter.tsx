@@ -68,7 +68,7 @@ export function HeaderFilter({
       {open && (
         <div
           className={cx(
-            'absolute top-full z-30 mt-1 w-64 rounded-lg border border-line-strong bg-surface p-3 text-start text-sm font-normal normal-case text-fg shadow-card',
+            'absolute top-full z-30 mt-1 w-64 max-w-[calc(100vw-2rem)] whitespace-normal rounded-lg border border-line-strong bg-surface p-3 text-start text-sm font-normal normal-case text-fg shadow-card',
             align === 'right' ? 'end-0' : 'start-0',
           )}
         >
@@ -83,7 +83,7 @@ export function HeaderFilter({
                     setOpen(false)
                   }}
                   className={cx(
-                    'flex w-full items-center gap-2 rounded px-2 py-1 text-xs hover:bg-raised',
+                    'flex w-full items-center gap-2 rounded px-2 py-1 text-start text-xs hover:bg-raised',
                     sorted === o ? 'text-accent-fg' : 'text-fg',
                   )}
                 >
@@ -237,13 +237,13 @@ export function RangeFilter({
         </div>
       )}
       <div className="grid grid-cols-2 gap-2">
-        <label className="text-xs text-muted">
+        <label className="block min-w-0 text-xs text-muted">
           Min{unit ? ` (${unit})` : ''}
-          <Input value={lo} onChange={(e) => setLo(e.target.value)} placeholder="any" className="mt-1 h-8 text-xs" autoFocus />
+          <Input value={lo} onChange={(e) => setLo(e.target.value)} placeholder="any" className="mt-1 h-8 min-w-0 text-xs" autoFocus />
         </label>
-        <label className="text-xs text-muted">
+        <label className="block min-w-0 text-xs text-muted">
           Max{unit ? ` (${unit})` : ''}
-          <Input value={hi} onChange={(e) => setHi(e.target.value)} placeholder="any" className="mt-1 h-8 text-xs" />
+          <Input value={hi} onChange={(e) => setHi(e.target.value)} placeholder="any" className="mt-1 h-8 min-w-0 text-xs" />
         </label>
       </div>
       <p className={cx('mt-1.5 text-[11px]', bad ? 'text-down' : 'text-faint')}>

@@ -209,7 +209,7 @@ export default function OptionsTab({ symbol, market }: { symbol: string; market:
 
           <Card>
             <CardHeader
-              title="Open interest by strike"
+              title="Open interest by strike" description="Open call and put contracts at each strike price; big walls often act as support or resistance"
               actions={
                 optMarket === 'india' ? (
                   <Segmented

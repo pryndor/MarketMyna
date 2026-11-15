@@ -4,7 +4,8 @@ import { getEtfRotation, getFundRotation, type FundRotation as Data, type Quadra
 import { cx } from '../lib/cx'
 import { pct, trendClass } from '../lib/format'
 import { DAILY_EVERY, liveEvery, useFlash, useInsight } from '../lib/insight'
-import { ScrollBox, Segmented } from './ui'
+import { Card, CardBody, CardHeader, ScrollBox, Segmented } from './ui'
+import CardBoard, { type BoardItem } from './CardBoard'
 import InsightLive from './InsightLive'
 import InsightLoader from './InsightLoader'
 import RotationChart, { ROTATION_COLORS as COLORS, rotationQuadrants as quadrants } from './RotationChart'
@@ -44,7 +45,7 @@ export default function FundRotation({ market = 'india' }: { market?: string } =
   const QUADRANTS = quadrants(data?.benchmark.name ?? (etf ? 'market' : 'Nifty 500'))
   const flash = useFlash(Object.fromEntries((data?.items ?? []).map((s) => [s.name, PHASE_RANK[s.quadrant]])))
 
-  const items = data?.items ?? []
+  const items = useMemo(() => data?.items ?? [], [data])
   const shown = items.slice(0, Math.max(MAX_DOTS, items.length))
 
   const counts = useMemo(() => {
@@ -53,11 +54,12 @@ export default function FundRotation({ market = 'india' }: { market?: string } =
     return c
   }, [items])
 
-  return (
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+  const listName = etf ? 'ETFs' : group ? 'Funds' : by === 'amc' ? 'Fund houses' : 'Categories'
+  const head = (
+    <>
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold">
+          <h2 className="text-base font-semibold">
             {group ? (
               <>
                 <button type="button" onClick={() => setGroup(null)} className="me-2 text-accent-fg hover:underline">
@@ -93,9 +95,15 @@ export default function FundRotation({ market = 'india' }: { market?: string } =
             )
           : !group && <Segmented size="sm" options={VIEWS} value={by} onChange={(v) => setBy(v as 'category' | 'amc')} />}
       </div>
-      <div className="space-y-4 px-5 pb-4">
-        {error && <p className="text-sm text-down">{error}</p>}
-        {!data && !error && (
+    </>
+  )
+  if (error) return <div>{head}<Card><p className="px-4 py-4 text-sm text-down">{error}</p></Card></div>
+  if (!data)
+    return (
+      <div>
+        {head}
+        <Card>
+          {!data && !error && (
           <div className="space-y-2">
             <InsightLoader
               className="min-h-56"
@@ -108,8 +116,18 @@ export default function FundRotation({ market = 'india' }: { market?: string } =
             {!etf && <p className="text-xs text-faint">Reading weekly NAVs for a few hundred funds; the first load can take half a minute.</p>}
           </div>
         )}
-        {data && (
-          <>
+        </Card>
+      </div>
+    )
+
+  const cards: BoardItem[] = [
+    {
+      id: 'chart',
+      title: 'Rotation chart',
+      node: (
+        <Card>
+          <CardHeader title="Rotation chart" description={`each dot is a group against the ${data.benchmark.name}; hover a row to see its trail`} />
+          <CardBody className="space-y-3">
             <div className="flex flex-wrap gap-2 text-xs">
               {(Object.keys(QUADRANTS) as Quadrant[]).map((q) => (
                 <span key={q} className={cx('rounded-full border border-line px-2.5 py-0.5', QUADRANTS[q].className)} title={QUADRANTS[q].note}>
@@ -117,9 +135,19 @@ export default function FundRotation({ market = 'india' }: { market?: string } =
                 </span>
               ))}
             </div>
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-              <RotationChart series={shown} focus={focus} />
-              <div className="min-w-0">
+            <RotationChart series={shown} focus={focus} />
+          </CardBody>
+        </Card>
+      ),
+    },
+    {
+      id: 'list',
+      title: listName,
+      node: (
+        <Card>
+          <CardHeader title={`${listName} by phase`} description={etf ? 'phase and the move over 4 weeks · click an ETF to analyse it' : group ? 'each fund on its own · click a fund to find it in the list' : 'phase and the move over 4 weeks · click a row to see its funds'} />
+          <CardBody>
+            <div className="min-w-0">
                 <ScrollBox maxHeight="30rem">
                   <table className="w-full table-fixed text-sm">
                     <colgroup>
@@ -173,11 +201,17 @@ export default function FundRotation({ market = 'india' }: { market?: string } =
                   {etf ? 'Click an ETF to analyse it.' : group ? 'Click a fund to find it in the list.' : 'Groups are equal-weighted baskets of their longest-running funds.'} Past relative
                   performance; not a recommendation.
                 </p>
-              </div>
             </div>
-          </>
-        )}
-      </div>
+          </CardBody>
+        </Card>
+      ),
+    },
+  ]
+
+  return (
+    <div>
+      {head}
+      <CardBoard board="markets.funds" items={cards} />
     </div>
   )
 }

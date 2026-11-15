@@ -7,6 +7,7 @@ import { toast } from '../../lib/toast'
 import { Button, Card, CardBody, CardHeader, Input, Segmented, Skeleton, Switch } from '../ui'
 import { useLive } from './useLive'
 import { CURRENCY, SERIES_COLORS, type PriceLevel } from './shared'
+import { getJSON, setJSON } from '../../lib/storage'
 
 const TradeChart = lazy(() => import('./TradeChart'))
 
@@ -45,20 +46,10 @@ interface Prefs {
 
 function loadPrefs(): Prefs {
   const fallback: Prefs = { interval: '5m', indicators: ['vwap', 'ema9', 'ema21'], overlays: ['pivots', 'alerts'], live: true }
-  try {
-    return { ...fallback, ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') }
-  } catch {
-    return fallback
-  }
+  return { ...fallback, ...getJSON<Partial<Prefs>>(PREFS_KEY) }
 }
 
-function savePrefs(p: Prefs) {
-  try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(p))
-  } catch {
-    // not remembered in private mode
-  }
-}
+const savePrefs = (p: Prefs) => setJSON(PREFS_KEY, p)
 
 export default function ChartTab({
   symbol,
@@ -358,6 +349,8 @@ function LiveStatus({
   if (!enabled) {
     return <div className="rounded-lg bg-raised px-3 py-2 text-xs text-muted">Live updates are off. Turn on Live to stream prices.</div>
   }
+  // Reads the clock on purpose: re-rendered by the tick timer above.
+  // oxlint-disable-next-line react/purity
   const ago = live ? Math.max(0, Math.round((Date.now() - live.at) / 1000)) : null
   const closed = status && !status.open
   return (

@@ -207,8 +207,8 @@
         "inline": "值得关注的股票"
       },
       "ideas": {
-        "label": "新股票想法",
-        "inline": "新股票想法"
+        "label": "新股票思路",
+        "inline": "新股票思路"
       },
       "pulse": {
         "label": "市场脉搏",
@@ -265,7 +265,20 @@
       "oil": {
         "label": "油价敏感度",
         "inline": "油价敏感度"
-      }
-    }
-  }
+      },
+      "custom": { "label": "自建筛选", "inline": "自建筛选" }
+    },
+    "more": "更多"
+  },
+  "stockPage": {
+    "marketCap": "市值",
+    "volume": "成交量",
+    "sector": "行业",
+    "exchange": "交易所",
+    "range": "52 周区间",
+    "chartTitle": "一年价格走势",
+    "chartBusy": "图表暂时繁忙，请几分钟后再试。",
+    "chartEmpty": "该证券暂无价格历史。"
+  },
+  "quickView": { "label": "{{symbol}} 快速查看", "close": "关闭", "open": "打开完整分析", "keys": "↑ ↓ 切换行 · Esc 关闭" }
 }

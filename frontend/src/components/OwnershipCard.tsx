@@ -41,7 +41,7 @@ export default function OwnershipCard({ symbol, market }: { symbol: string; mark
         {!data && !error && <Skeleton className="h-32 w-full" />}
         {data && b && (
           <>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 @md:grid-cols-4">
               <Mini label="Insiders / promoters" value={b.insiders_pct == null ? '—' : `${num(b.insiders_pct, 1)}%`} />
               <Mini label="Institutions" value={b.institutions_pct == null ? '—' : `${num(b.institutions_pct, 1)}%`} />
               <Mini label="Free float" value={compact(b.float_shares)} sub="shares" />

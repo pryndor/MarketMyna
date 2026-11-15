@@ -51,7 +51,7 @@ export default function EtfCard({ symbol, market }: { symbol: string; market: st
           <p className="text-sm text-muted">{data.note}</p>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-4 @md:grid-cols-4">
               {data.count != null && (
                 <div>
                   <div className="text-xs text-faint">Holdings</div>
@@ -78,7 +78,7 @@ export default function EtfCard({ symbol, market }: { symbol: string; market: st
                 </div>
               )}
             </div>
-            <div className="grid gap-6 lg:grid-cols-2">
+            <div className="grid gap-6 @3xl:grid-cols-2">
               <div>
                 <div className="mb-1 text-xs font-medium text-muted">Top holdings {data.weights === 'estimated' ? '(estimated weights)' : ''}</div>
                 {data.top?.slice(0, 12).map((h) => (

@@ -65,6 +65,43 @@ def get_history(
     return df.reset_index().to_dict(orient="records")
 
 
+@router.get("/stocks/{symbol}/price-on")
+def get_price_on(symbol: str, market: str = Query(default="us"), on: str | None = None) -> dict:
+    """The price to fill in a buy or sell on a date: today's live price, or
+    that day's close (the last trading day before it on a weekend or
+    holiday). The fund form's NAV lookup, for shares."""
+    from datetime import date
+
+    try:
+        day = date.fromisoformat(on) if on else date.today()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Date must be YYYY-MM-DD")
+    if day > date.today():
+        raise HTTPException(status_code=400, detail="That date is in the future")
+    fetcher = _FETCHERS[_resolve_market(market)]
+    sym = symbol.strip().upper()
+    if day == date.today():
+        try:
+            q = call_with_deadline(fetcher.get_quote, 20, sym)
+            if q.get("price"):
+                return {"price": float(q["price"]), "date": day.isoformat(), "kind": "live"}
+        except Exception:  # fall back to the latest close below
+            pass
+    age = (date.today() - day).days
+    period = "1mo" if age <= 25 else "1y" if age <= 360 else "5y" if age <= 1820 else "max"
+    try:
+        df = call_with_deadline(fetcher.get_history, 40, sym, period=period, interval=TimeFrame.DAY_1)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"No price found: {exc}")
+    if df is None or df.empty or "close" not in df:
+        raise HTTPException(status_code=404, detail="No price found for this stock on or before that date")
+    closes = df["close"].dropna()
+    closes = closes[[ts.date() <= day for ts in closes.index]]
+    if closes.empty:
+        raise HTTPException(status_code=404, detail="No price found for this stock on or before that date")
+    return {"price": round(float(closes.iloc[-1]), 4), "date": closes.index[-1].date().isoformat(), "kind": "close"}
+
+
 @router.get("/stocks/{symbol}/overview")
 def get_overview(symbol: str, market: str = Query(default="us")) -> dict:
     """Technicals, trend, returns, risk, fundamentals, analysts, events,

@@ -27,8 +27,6 @@ export interface ScheduleConfig {
   hot_invest_markets: string[]
   /** Read only: what a run will scan (no market limit here, never locked). */
   hot_invest_scan?: string[]
-  hot_invest_limit?: number | null
-  hot_invest_locked?: boolean
   smart_enabled: boolean
   smart_top_n: number
   smart_ai_top: number

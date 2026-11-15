@@ -1,13 +1,9 @@
 import { Area, AreaChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { getCommodities, getIndiaRates, type Commodity, type IndiaRates } from '../api/macro'
-import { num, pct, trendClass } from '../lib/format'
+import { inr, num, pct, trendClass } from '../lib/format'
 import { DAILY_EVERY, liveEvery, useInsight } from '../lib/insight'
 import InsightLive from './InsightLive'
 import InsightLoader from './InsightLoader'
-
-
-const inr = (v: number | null | undefined) =>
-  v == null ? '—' : v.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })
 
 /** RBI policy and money-market rates, the India yield curve and IBJA bullion prices. */
 export default function IndiaRatesCard() {

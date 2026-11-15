@@ -281,7 +281,7 @@ export default function SocialSentimentCard({ symbol, market }: { symbol: string
           <p className="text-sm text-muted">Social sentiment unavailable: {error}</p>
         ) : !data ? (
           <div className="space-y-3">
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 @md:grid-cols-3">
               <Skeleton className="h-16" />
               <Skeleton className="h-16" />
               <Skeleton className="h-16" />
@@ -297,7 +297,7 @@ export default function SocialSentimentCard({ symbol, market }: { symbol: string
         ) : (
           <>
             {/* ------------------------------------------ headline numbers */}
-            <div className="grid gap-5 sm:grid-cols-3">
+            <div className="grid gap-5 @md:grid-cols-3">
               <Metric
                 label="Sentiment score"
                 value={
@@ -350,7 +350,7 @@ export default function SocialSentimentCard({ symbol, market }: { symbol: string
             <TrendChart data={data} />
 
             {/* ------------------------------------------ sources + themes */}
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div className="grid gap-5 @md:grid-cols-2">
               <div>
                 <div className="mb-2 text-xs font-medium text-muted">Sources</div>
                 <SourceChips sources={data.sources} />
@@ -393,7 +393,7 @@ export default function SocialSentimentCard({ symbol, market }: { symbol: string
                   </div>
                   <p className="text-sm leading-relaxed text-fg/90">{s.summary}</p>
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-4 @md:grid-cols-2">
                   {s.bull_points.length > 0 && (
                     <div>
                       <div className="mb-1.5 text-xs font-semibold tracking-wide text-up uppercase">Bulls say</div>

@@ -39,14 +39,6 @@
     "account": {
       "label": "Configurações da conta",
       "short": "Conta"
-    },
-    "admin": {
-      "label": "Admin",
-      "short": "Admin"
-    },
-    "security": {
-      "label": "Segurança",
-      "short": "Segurança"
     }
   },
   "mainNav": "Principal",
@@ -70,7 +62,7 @@
       "off": "Agendamento desligado"
     },
     "update": "Atualização disponível",
-    "updateFound": {"title": "Atualização encontrada", "release": "MarketMyna {{version}} está disponível", "code": "Há código mais recente no GitHub", "view": "Ver"}
+    "updateFound": { "title": "Atualização encontrada", "release": "MarketMyna {{version}} está disponível", "code": "Há código mais recente no GitHub", "view": "Ver" }
   },
   "area": {
     "label": "Área",
@@ -79,7 +71,10 @@
     "named": "Área {{area}}",
     "youAreIn": "Você está na visão {{area}}",
     "switchTo": "Mudar para a visão {{area}}",
-    "switch": "Mudar"
+    "switch": "Mudar",
+    "switched": "Mudou para a vista {{area}}",
+    "otherHint": "Páginas da vista {{area}}; abrir uma muda para ela",
+    "opensIn": "{{page}} (abre a vista {{area}})"
   },
   "time": {
     "never": "nunca",
@@ -113,5 +108,119 @@
     "inList": "Na sua lista - clique para alterar",
     "add": "Adicionar à lista",
     "addTo": "Adicionar {{symbol}} a…"
+  },
+  "go": {
+    "title": "Ir para",
+    "placeholder": "Digite uma página, uma vista de Mercados ou uma ação",
+    "pages": "Páginas",
+    "views": "Vistas de Mercados",
+    "stocks": "Ações",
+    "none": "Nada encontrado",
+    "hint": "↑ ↓ para mover · Enter para abrir · Esc para fechar"
+  },
+  "board": {
+    "reset": "Repor a disposição",
+    "drag": "Arraste para mover este cartão",
+    "half": "Meia largura",
+    "full": "Largura total",
+    "expand": "Expandir",
+    "shrink": "Voltar à página (Esc)",
+    "more": "Mais",
+    "refresh": "Carregar de novo",
+    "loadedNow": "Carregado agora mesmo",
+    "loadedAgo_one": "Carregado há {{count}} min",
+    "loadedAgo_other": "Carregado há {{count}} min",
+    "copy": "Copiar como texto",
+    "copied": "Copiado",
+    "copyFailed": "Não foi possível copiar",
+    "downloadImage": "Baixar imagem",
+    "copyImage": "Copiar imagem",
+    "imageCopied": "Imagem copiada - cole-a numa conversa",
+    "imageFailed": "Não foi possível criar a imagem: {{error}}",
+    "hide": "Ocultar cartão",
+    "show": "Mostrar",
+    "showAll": "Mostrar todos",
+    "dragTab": "Arraste para mover esta aba",
+    "resetTabs": "Redefinir a ordem das abas",
+    "dragTip": "Dica: arraste qualquer aba ou cartão pela alça para organizar a página do seu jeito.",
+    "gotIt": "Entendi",
+    "hiddenCount_one": "{{count}} cartão oculto",
+    "hiddenCount_other": "{{count}} cartões ocultos",
+    "format": { "xlsx": "Excel (.xlsx)", "csv": "CSV", "pdf": "PDF" }
+  },
+  "cards": {
+    "addButton": "Adicionar cartão",
+    "addTitle": "Adicionar um cartão",
+    "editTitle": "Editar cartão",
+    "addIntro": "Crie um cartão com o que quer acompanhar. Ele fica neste painel.",
+    "shelfHint": "Arraste um cartão para o painel ou clique em um para adicioná-lo ao final.",
+    "whatLabel": "O que o cartão mostra",
+    "kind": { "list": "Lista de ações", "tiles": "Blocos de ações", "stock": "Cartão de uma ação" },
+    "kindHint": {
+      "list": "Uma tabela de ações com os dados que escolher",
+      "tiles": "Um bloco pequeno por ação",
+      "stock": "Qualquer cartão de Analisar para uma ação"
+    },
+    "whichStocks": "Quais ações",
+    "source": { "portfolio": "Carteira", "watchlist": "Lista de observação", "pick": "Escolher ações" },
+    "noPortfolios": "Ainda sem carteira. Crie uma na página Carteira.",
+    "noWatchlists": "Ainda sem lista de observação.",
+    "searchStock": "Pesquise uma ação, ETF ou cripto",
+    "removeStock": "Remover {{symbol}}",
+    "details": "Dados a mostrar",
+    "detailsHint": "As colunas seguem a ordem em que as escolhe.",
+    "portfolioOnly": "Só para uma carteira",
+    "stock": "Ação",
+    "change": "Trocar",
+    "whichCard": "Qual cartão",
+    "name": "Nome do cartão",
+    "add": "Adicionar cartão",
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "remove": "Remover cartão",
+    "edit": "Editar cartão",
+    "myStocks": "Minhas ações",
+    "fromPortfolio": "Carteira: {{name}}",
+    "fromWatchlist": "Lista: {{name}}",
+    "fromPicked": "Ações escolhidas",
+    "count_one": "{{count}} ação",
+    "count_other": "{{count}} ações",
+    "noStocks": "Ainda não há ações aqui.",
+    "mineEmpty": "Crie os seus cartões",
+    "mineEmptyHint": "Acompanhe aqui uma carteira, uma lista ou quaisquer ações, com os dados que escolher. Clique numa ação para abri-la.",
+    "field": {
+      "price": "Preço",
+      "change_percent": "Dia %",
+      "change": "Variação do dia",
+      "shares": "Ações",
+      "value": "Valor",
+      "gain_percent": "Ganho %",
+      "gain": "Ganho",
+      "weight": "Peso",
+      "range52": "Faixa de 52 semanas",
+      "high_52w": "Máxima 52 semanas",
+      "low_52w": "Mínima 52 semanas",
+      "market_cap": "Valor de mercado",
+      "sector": "Setor",
+      "volume": "Volume"
+    },
+    "pin": {
+      "chart": "Gráfico de preço",
+      "activity": "Atividade de negociação",
+      "sector": "Setor",
+      "technical": "Técnico",
+      "risk": "Risco",
+      "news": "Notícias",
+      "fundamentals": "Fundamentos",
+      "meter": "Medidor de avaliação",
+      "dcf": "Valor DCF",
+      "peers": "Pares",
+      "estimates": "Estimativas de analistas",
+      "dividends": "Dividendos",
+      "earnings": "Resultados",
+      "statements": "Demonstrações financeiras",
+      "ethical": "Verificação ética",
+      "mood": "Humor social"
+    }
   }
 }

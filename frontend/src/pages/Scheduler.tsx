@@ -16,7 +16,8 @@ import {
   type SmartFile,
 } from '../api/scheduler'
 import { Link } from 'react-router-dom'
-import ReportSettings from '../components/ReportSettings'
+import CardBoard from '../components/CardBoard'
+import { useReportCards } from '../components/ReportSettings'
 import { toast } from '../lib/toast'
 import SymbolSearch from '../components/SymbolSearch'
 import {
@@ -32,6 +33,7 @@ import {
   PageHeader,
   Segmented,
   Select,
+  SaveDock,
   Skeleton,
   StatusDot,
   Switch,
@@ -64,8 +66,6 @@ interface Draft {
   ideasCount: number
   hotInvestMarkets: string[]
   hotInvestScan: string[]
-  hotInvestLimit: number | null
-  hotInvestLocked: boolean
   smartEnabled: boolean
   smartTopN: number
   smartAiTop: number
@@ -93,8 +93,6 @@ export type ReportDraft = Pick<
   | 'ideasCount'
   | 'hotInvestMarkets'
   | 'hotInvestScan'
-  | 'hotInvestLimit'
-  | 'hotInvestLocked'
   | 'smartEnabled'
   | 'smartTopN'
   | 'smartAiTop'
@@ -132,8 +130,6 @@ function toDraft(cfg: ScheduleConfig): Draft {
     ideasCount: cfg.ideas_count ?? 3,
     hotInvestMarkets: cfg.hot_invest_markets ?? [],
     hotInvestScan: cfg.hot_invest_scan ?? [],
-    hotInvestLimit: cfg.hot_invest_limit ?? null,
-    hotInvestLocked: cfg.hot_invest_locked ?? false,
     smartEnabled: cfg.smart_enabled ?? false,
     smartTopN: cfg.smart_top_n ?? 5,
     smartAiTop: cfg.smart_ai_top ?? 5,
@@ -275,6 +271,13 @@ export default function SchedulerPage() {
     }
   }
 
+  // Hooks first: the report cards are built even before the schedule loads.
+  const reportCards = useReportCards({
+    draft: draft && { ...draft, symbols: [...new Set(draftTargets.map((t) => t.symbol))] },
+    options,
+    onChange: (p) => patch(p),
+  })
+
   if (loadError) return <Alert title="Could not load scheduler">{loadError}</Alert>
   if (!cfg || !draft) return <Skeleton className="h-96 w-full" />
 
@@ -313,9 +316,16 @@ export default function SchedulerPage() {
         />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <CardBoard
+        board={`scheduler.${section ?? 'all'}`}
+        items={[
+          {
+            id: 'schedule',
+            title: 'Schedule',
+            noRefresh: true,
+            node: (
         <Card>
-          <CardHeader title="Configuration" icon="clock" />
+          <CardHeader title="Schedule" description="When reports run, on which stocks and how deep the analysis goes" icon="clock" />
           <CardBody className="space-y-6">
             <Switch
               checked={draft.enabled}
@@ -388,38 +398,16 @@ export default function SchedulerPage() {
               <Segmented options={MODES} value={draft.mode} onChange={(mode) => patch({ mode })} size="sm" showHint />
             </div>
           </CardBody>
-          <footer className="flex items-center justify-between gap-3 border-t border-line px-5 py-3">
-            <span className="text-xs text-muted">{dirty ? 'Unsaved changes' : 'All changes saved'}</span>
-            <div className="flex gap-2">
-              <Button variant="ghost" size="sm" disabled={!dirty} onClick={() => setDraft(toDraft(cfg))}>
-                Reset
-              </Button>
-              <Button size="sm" loading={saving} disabled={!dirty || !valid} onClick={save}>
-                Save schedule
-              </Button>
-            </div>
-          </footer>
         </Card>
-
-        <div className="space-y-6 lg:col-span-2">
-          <ReportSettings
-            draft={{ ...draft, symbols: [...new Set(draftTargets.map((t) => t.symbol))] }}
-            options={options}
-            onChange={(p) => patch(p)}
-            footer={
-              <footer className="flex items-center justify-between gap-3 border-t border-line px-5 py-3">
-                <span className="text-xs text-muted">{dirty ? 'Unsaved changes' : 'All changes saved'}</span>
-                <Button size="sm" loading={saving} disabled={!dirty || !valid} onClick={save}>
-                  Save schedule
-                </Button>
-              </footer>
-            }
-          />
-        </div>
-
-        <div className="space-y-6 lg:col-start-2 lg:row-start-1">
-          {runResult && (
-            <Card>
+            ),
+          },
+          ...(runResult
+            ? [
+                {
+                  id: 'manual-run',
+                  title: 'Manual run',
+                  node: (
+<Card>
               <CardHeader
                 title="Manual run"
                 description={runResult.summary}
@@ -446,10 +434,15 @@ export default function SchedulerPage() {
                 ))}
               </ul>
             </Card>
-          )}
-
-          <RecentReports refreshKey={cfg.last_run_at} />
-
+                  ),
+                },
+              ]
+            : []),
+          { id: 'reports', title: 'Full reports', node: <RecentReports refreshKey={cfg.last_run_at} /> },
+          {
+            id: 'output',
+            title: 'Last run output',
+            node: (
           <Card>
             <CardHeader
               title="Last run output"
@@ -466,8 +459,21 @@ export default function SchedulerPage() {
               )}
             </CardBody>
           </Card>
-        </div>
-      </div>
+            ),
+          },
+          ...reportCards,
+        ]}
+      />
+
+      {/* One Save for every card: shows while something changed. */}
+      <SaveDock
+        dirty={dirty}
+        saving={saving}
+        canSave={valid}
+        onSave={save}
+        onReset={() => setDraft(toDraft(cfg))}
+        label={valid ? 'Unsaved changes' : 'Fix the marked fields to save'}
+      />
     </div>
   )
 }

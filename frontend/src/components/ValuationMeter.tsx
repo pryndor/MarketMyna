@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getValuation, type Valuation } from '../api/compare'
+import { getValuation, type PayoutPart, type Valuation } from '../api/compare'
 import { cx } from '../lib/cx'
 import { errorMessage, num } from '../lib/format'
 import InsightLoader from './InsightLoader'
@@ -51,8 +51,10 @@ export default function ValuationMeter({ symbol, market }: { symbol: string; mar
           </span>
         }
         description={
-          data?.status === 'ok'
-            ? `Today's price vs ${data.sector} companies (${data.peers} profitable peers among ${data.universe})`
+          data?.trust
+            ? `Distribution yield vs the other ${data.sector} (${data.peers} with a full year of payouts)`
+            : data?.status === 'ok'
+            ? `Today's price vs ${data.sector} companies (${data.peers} profitable peers among ${data.universe})${data.from_filings ? " · figures from the company's filings" : ''}`
             : "Today's price against the company's sector"
         }
       />
@@ -86,7 +88,9 @@ export default function ValuationMeter({ symbol, market }: { symbol: string; mar
                 <span className="text-end">{WORDS.above}</span>
               </div>
               <p className="mt-2 text-sm">
-                Priced at <span className="tabular font-semibold">{num(data.position, 2)}×</span> its sector on average
+                Priced at <span className="tabular font-semibold">{num(data.position, 2)}×</span>{' '}
+                {data.trust ? `the other ${data.sector}, for the cash it pays out` : 'its sector'}
+                {data.multiples?.some((m) => m.basis === 'own_history' && m.ratio != null) ? ' and its own dividend history' : ''} on average
                 {' '}
                 <span className="text-muted">
                   (below {below}× = {WORDS.below.toLowerCase()}, above {above}× = {WORDS.above.toLowerCase()})
@@ -106,14 +110,31 @@ export default function ValuationMeter({ symbol, market }: { symbol: string; mar
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {data.multiples?.map((m) => (
-                  <tr key={m.key}>
-                    <td className="py-1.5">{m.label}</td>
-                    <td className="py-1.5 text-end">{m.value != null && m.value > 0 ? num(m.value, 1) : '—'}</td>
-                    <td className="py-1.5 text-end text-muted">{m.sector_median != null ? num(m.sector_median, 1) : '—'}</td>
-                    <td className="py-1.5 text-end font-medium">{m.ratio != null ? `${num(m.ratio, 2)}×` : '—'}</td>
-                  </tr>
-                ))}
+                {data.multiples?.map((m) => {
+                  const own = m.basis === 'own_history'
+                  const pct = own || m.basis === 'peers_yield'
+                  return (
+                    <tr key={m.key}>
+                      <td className="py-1.5">
+                        {m.label}
+                        {m.note && <div className="text-[11px] text-faint">{m.note}</div>}
+                      </td>
+                      <td className="py-1.5 text-end">
+                        {m.value != null && m.value > 0 ? (pct ? `${num(m.value, 2)}%` : num(m.value, 1)) : '—'}
+                      </td>
+                      <td className="py-1.5 text-end text-muted">
+                        {m.sector_median != null
+                          ? own
+                            ? `${num(m.sector_median, 2)}% 5-yr avg`
+                            : pct
+                              ? `${num(m.sector_median, 2)}% peers`
+                              : `${num(m.sector_median, 1)} sector`
+                          : '—'}
+                      </td>
+                      <td className="py-1.5 text-end font-medium">{m.ratio != null ? `${num(m.ratio, 2)}×` : '—'}</td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </>
@@ -129,7 +150,7 @@ export default function ValuationMeter({ symbol, market }: { symbol: string; mar
                 <span className="tabular font-semibold text-fg">{data.garp.peg != null ? num(data.garp.peg, 2) : '—'}</span>
               </span>
             </div>
-            <ul className="grid gap-x-10 gap-y-1 text-xs sm:grid-cols-2">
+            <ul className="grid gap-x-10 gap-y-1 text-xs @md:grid-cols-2">
               {data.garp.rules.map((r) => (
                 <li key={r.rule} className="flex items-center justify-between gap-2">
                   <span className={r.pass ? 'text-fg' : 'text-muted'}>
@@ -148,7 +169,17 @@ export default function ValuationMeter({ symbol, market }: { symbol: string; mar
           </div>
         )}
 
-        {data?.status === 'ok' && (
+        {data?.trust && <Payouts trust={data.trust} currency={data.currency} />}
+
+        {data?.status === 'ok' && data.trust && (
+          <p className="text-[12px] text-faint">
+            A comparison with the other {data.sector} at today’s price, not a fair-value estimate or advice. Yield = the latest
+            year of distributions over today’s price; the ratio is the peers’ median yield over this trust’s, so below 1× it pays
+            out more per unit of price than its peers. Payouts from the exchange’s corporate actions.
+          </p>
+        )}
+
+        {data?.status === 'ok' && !data.trust && (
           <p className="text-[12px] text-faint">
             A comparison with the company’s sector at today’s price, not a fair-value estimate or advice. A company can deserve a
             higher multiple (faster growth, stronger brand) or be cheap for a reason. Fundamentals from our market data feed, latest
@@ -159,3 +190,61 @@ export default function ValuationMeter({ symbol, market }: { symbol: string; mar
     </Card>
   )
 }
+
+const PARTS: { key: PayoutPart; label: string }[] = [
+  { key: 'interest', label: 'Interest' },
+  { key: 'dividend', label: 'Dividend' },
+  { key: 'capital', label: 'Capital back' },
+  { key: 'other', label: 'Other' },
+]
+
+/** A trust's recent distributions and what each was made of. */
+function Payouts({ trust, currency }: { trust: NonNullable<Valuation['trust']>; currency?: string | null }) {
+  const t = trust.trailing
+  const unit = currency === 'INR' || !currency ? '₹' : `${currency} `
+  const cols = PARTS.filter((p) => trust.payouts.some((x) => x.parts[p.key]))
+  if (!trust.payouts.length) return null
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+        <span className="font-medium text-muted">Distributions per unit</span>
+        <span className="text-faint">
+          {t.new ? `${t.count} so far (listed under a year)` : `latest year ${unit}${num(t.total, 2)} in ${t.count} payouts`}
+        </span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="tabular w-full text-sm">
+          <thead className="text-xs text-muted">
+            <tr className="border-b border-line">
+              <th className="py-1.5 text-start font-medium">Ex-date</th>
+              <th className="py-1.5 text-end font-medium">Total</th>
+              {cols.map((c) => (
+                <th key={c.key} className="hidden py-1.5 text-end font-medium @md:table-cell">
+                  {c.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {trust.payouts.map((p) => (
+              <tr key={p.ex_date}>
+                <td className="py-1.5">{p.ex_date}</td>
+                <td className="py-1.5 text-end font-medium">
+                  {unit}
+                  {num(p.total, 2)}
+                </td>
+                {cols.map((c) => (
+                  <td key={c.key} className="hidden py-1.5 text-end text-muted @md:table-cell">
+                    {p.parts[c.key] != null ? num(p.parts[c.key] as number, 2) : Object.keys(p.parts).length ? '—' : ''}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-[12px] text-faint">{trust.note}</p>
+    </div>
+  )
+}
+

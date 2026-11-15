@@ -242,6 +242,49 @@ def nse_deals(days: int = Query(default=1, ge=1, le=90)) -> dict:
     return recent(days)
 
 
+_LOOKUP_MAX = 100
+
+
+def _base_symbol(market: str, symbol: str) -> str:
+    """Indian listings are stored by their base symbol (RELIANCE, not
+    RELIANCE.NS / RELIANCE.BO); portfolios may hold either form."""
+    s = symbol.strip().upper()
+    if market == "india":
+        for suffix in (".NS", ".BO"):
+            if s.endswith(suffix):
+                return s[: -len(suffix)]
+    return s
+
+
+@router.get("/listings/lookup")
+def lookup_listings(items: str = Query(..., max_length=4000)) -> dict:
+    """The listing row (price, day move, 52-week range, size, sector) of
+    each named stock, for the user's own cards: items=market:SYMBOL,...
+    Answers {"rows": {"market:SYMBOL": row}} with the key exactly as asked,
+    and leaves out what no listing carries."""
+    wanted: dict[str, list[str]] = {}
+    asked: list[tuple[str, str, str]] = []
+    for part in _csv(items)[:_LOOKUP_MAX]:
+        market, sep, symbol = part.partition(":")
+        market = market.lower()
+        if not sep or not symbol or market not in MARKET_LABELS:
+            continue
+        base = _base_symbol(market, symbol)
+        asked.append((part, market, base))
+        wanted.setdefault(market, []).append(base)
+    store = get_store()
+    found: dict[tuple[str, str], dict] = {}
+    for market, symbols in wanted.items():
+        need = set(symbols)
+        for row in store.rows(market):
+            sym = str(row.get("symbol", "")).upper()
+            # A symbol can be both a stock and an ETF / fund row; the first
+            # (the store lists stocks first) wins.
+            if sym in need and (market, sym) not in found:
+                found[(market, sym)] = row
+    return {"rows": {key: found[(m, b)] for key, m, b in asked if (m, b) in found}}
+
+
 @router.get("/listings/live")
 def live_quotes(market: str, symbols: str = Query(..., max_length=2000)) -> dict:
     """Latest prices for the rows on screen; the page asks every second.

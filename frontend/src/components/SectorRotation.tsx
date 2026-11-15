@@ -4,7 +4,8 @@ import { getRotation, type Quadrant } from '../api/listings'
 import { cx } from '../lib/cx'
 import { pct, trendClass } from '../lib/format'
 import { liveEvery, useFlash, useInsight } from '../lib/insight'
-import { ScrollBox } from './ui'
+import { Card, CardBody, CardHeader, ScrollBox } from './ui'
+import CardBoard, { type BoardItem } from './CardBoard'
 import InsightLive from './InsightLive'
 import InsightLoader from './InsightLoader'
 import RotationChart, { ROTATION_COLORS as COLORS, rotationQuadrants } from './RotationChart'
@@ -26,25 +27,38 @@ export default function SectorRotation({ market }: { market: string }) {
   const flash = useFlash(Object.fromEntries((data?.sectors ?? []).map((s) => [s.sector, PHASE_RANK[s.quadrant]])))
 
 
-  return (
-    <div>
-      <div className="flex items-center justify-between gap-3 px-5 py-3">
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold">Sector rotation</h2>
-          <p className="text-xs text-muted">
-            {data
-              ? `${market === 'crypto' ? 'Coin groups' : 'Sectors'} vs ${data.benchmark.name}, weekly to ${data.as_of}${data.live?.live ? ' (this week on live prices)' : ''} · click a sector to pin its ${data.sectors[0]?.tail.length ?? 0}-week trail`
-              : 'Which sectors are gaining or losing strength against the index'}
-          </p>
-          {data && <InsightLive live={data.live} at={at} />}
-        </div>
-      </div>
-      <div className="px-5 pb-4">
-        {error && <p className="text-sm text-down">{error}</p>}
-        {!data && !error && <InsightLoader className="min-h-56" steps={['Loading weekly prices for sector baskets…', 'Comparing each sector with the index…', 'Placing sectors on the rotation chart…']} />}
-        {data && (
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+  const groups = market === 'crypto' ? 'Coin groups' : 'Sectors'
+  if (error) return <Card><p className="px-4 py-4 text-sm text-down">{error}</p></Card>
+  if (!data)
+    return (
+      <Card>
+        <InsightLoader className="min-h-56" steps={['Loading weekly prices for sector baskets…', 'Comparing each sector with the index…', 'Placing sectors on the rotation chart…']} />
+      </Card>
+    )
+
+  const items: BoardItem[] = [
+    {
+      id: 'chart',
+      title: 'Rotation chart',
+      node: (
+        <Card>
+          <CardHeader title="Rotation chart" description={`each dot is a ${groups === 'Sectors' ? 'sector' : 'coin group'} against ${data.benchmark.name}; hover or click a row to see its trail`} />
+          <CardBody>
             <RotationChart series={data.sectors.map((s) => ({ name: s.sector, tail: s.tail }))} focus={focus} />
+            <p className="mt-2 text-xs text-faint">
+              Right = stronger than the index, up = strength rising. {groups} usually cycle clockwise: improving → leading → weakening → lagging.
+            </p>
+          </CardBody>
+        </Card>
+      ),
+    },
+    {
+      id: 'sectors',
+      title: `${groups} by phase`,
+      node: (
+        <Card>
+          <CardHeader title={`${groups} by phase`} description="phase on the chart and the move over 4 weeks · click a row to pin it" />
+          <CardBody>
             <div className="min-w-0">
               <ScrollBox maxHeight="36rem">
                 <table className="w-full table-fixed text-sm">
@@ -129,13 +143,25 @@ export default function SectorRotation({ market }: { market: string }) {
                 )
               })()}
               <p className="mt-2 text-xs text-faint">
-                Right = stronger than the index, up = strength rising. Sectors usually cycle clockwise: improving → leading → weakening → lagging.
-                Each sector is a cap-weighted basket of its largest stocks; click a row to pin its trail and see its stocks.
+                Each {groups === 'Sectors' ? 'sector' : 'group'} is a cap-weighted basket of its largest stocks; click a row to pin its trail and see its stocks.
               </p>
             </div>
-          </div>
-        )}
+          </CardBody>
+        </Card>
+      ),
+    },
+  ]
+
+  return (
+    <div>
+      <div className="mb-3 min-w-0">
+        <h2 className="text-base font-semibold">Sector rotation</h2>
+        <p className="text-xs text-muted">
+          {`${groups} vs ${data.benchmark.name}, weekly to ${data.as_of}${data.live?.live ? ' (this week on live prices)' : ''} · click a ${groups === 'Sectors' ? 'sector' : 'group'} to pin its ${data.sectors[0]?.tail.length ?? 0}-week trail`}
+        </p>
+        <InsightLive live={data.live} at={at} />
       </div>
+      <CardBoard board="markets.rotation" items={items} />
     </div>
   )
 }

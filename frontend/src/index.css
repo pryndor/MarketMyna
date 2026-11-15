@@ -47,6 +47,9 @@
   --color-faint: #98afb2;
 
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.55);
+  /* Every card's resting shadow: none on dark (depth comes from the tones),
+     a hairline lift on the white light theme. */
+  --shadow-panel: 0 0 #0000;
 
   --color-accent: #6d8cff;
   --color-accent-soft: #6d8cff2e;
@@ -77,12 +80,16 @@
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --color-sidebar: #e8ecf1;
-  --color-canvas: #f2f4f7;
+  /* Pure white page and cards, no grey anywhere. Every box stands apart by
+     a soft saffron line and a light warm shadow (shadow-panel); hover,
+     chips and selected tabs use a warm white, not grey. The side menu is
+     dark (see .nav-dark below). */
+  --color-sidebar: #ffffff;
+  --color-canvas: #ffffff;
   --color-surface: #ffffff;
-  --color-raised: #eceff4;
-  --color-line: #cbd2de;
-  --color-line-strong: #adb6c6;
+  --color-raised: #fff6ec;
+  --color-line: #f2d4b0;
+  --color-line-strong: #e6ad6e;
 
   --color-fg: #0b101b;
   --color-muted: #384152;
@@ -94,6 +101,9 @@
   --color-cta: #f6d55c;
   --color-cta-hover: #f0c93a;
   --color-on-cta: #2b2106;
+  --color-chip: #ffffff;
+  --color-chip-hover: #fdecd9;
+  --color-on-chip: #0b101b;
 
   --color-up: #0b7a52;
   --color-up-soft: #0b7a5214;
@@ -102,7 +112,34 @@
   --color-warn: #8f5b00;
   --color-warn-soft: #b7791f1a;
 
-  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.06), 0 6px 18px -10px rgb(15 23 42 / 0.18);
+  --shadow-card: 0 1px 2px rgb(154 74 0 / 0.08), 0 6px 18px -10px rgb(154 74 0 / 0.22);
+  --shadow-panel: 0 1px 2px rgb(154 74 0 / 0.06), 0 3px 10px -4px rgb(154 74 0 / 0.14);
+}
+
+/* Light theme: the side menu keeps the dark palette, so its text, lines and
+   hovers stay readable on the dark background (Layout.tsx <aside>). */
+:root[data-theme="light"] .nav-dark {
+  --color-sidebar: #01232c;
+  --color-raised: #0c4251;
+  --color-line: #1d5766;
+  --color-line-strong: #2f7082;
+  --color-fg: #eef4f4;
+  --color-muted: #bccbcd;
+  --color-faint: #98afb2;
+  --color-accent: #6d8cff;
+  --color-accent-soft: #6d8cff2e;
+  --color-accent-fg: #8aa2ff;
+  --color-up: #34d399;
+  --color-down: #fb8a8a;
+  color-scheme: dark;
+}
+
+/* Ask AI panel open (components/AskAiDock.tsx): on wide screens the page
+   moves aside so the panel covers nothing; narrower, it lies on top. */
+@media (min-width: 1280px) {
+  html[data-dock] body {
+    padding-inline-end: 400px;
+  }
 }
 
 body {
@@ -259,4 +296,35 @@ html {
 }
 @media (prefers-reduced-motion: reduce) {
   .update-notice-in { animation: none; }
+}
+
+/* Card descriptions that do not fit (Ticker in components/ui.tsx): slide to
+   the end, pause, slide back. Hover holds the text still. */
+@keyframes ticker-slide {
+  0%, 12% { transform: translateX(0); }
+  88%, 100% { transform: translateX(var(--ticker-shift)); }
+}
+.ticker-run {
+  animation: ticker-slide var(--ticker-time) ease-in-out 1.5s infinite alternate;
+}
+.ticker:hover .ticker-run,
+.shooting .ticker-run {
+  animation-play-state: paused;
+}
+.shooting .ticker-run {
+  animation: none;
+}
+.shooting .ticker,
+.shooting .ticker-run {
+  white-space: normal;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ticker-run { animation: none; }
+}
+
+/* Native dropdown lists follow the theme instead of the browser's white/grey. */
+select option,
+select optgroup {
+  background-color: var(--color-surface);
+  color: var(--color-fg);
 }

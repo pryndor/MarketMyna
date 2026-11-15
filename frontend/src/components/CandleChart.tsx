@@ -1,17 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   CandlestickSeries,
-  ColorType,
-  CrosshairMode,
   HistogramSeries,
   LineSeries,
-  createChart,
   type IChartApi,
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts'
 import { compact, num, pct } from '../lib/format'
 import { useTheme } from '../lib/theme'
+import { chartColors, createCandleChart } from '../lib/chart'
 
 export interface Candle {
   time: number // unix seconds
@@ -23,11 +21,6 @@ export interface Candle {
 }
 
 const MA_COLORS: Record<number, string> = { 20: '#f5b942', 50: '#6d8cff', 200: '#c77dff' }
-
-function cssVar(name: string, fallback: string): string {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-  return value || fallback
-}
 
 function movingAverage(candles: Candle[], period: number) {
   const out: Array<{ time: Time; value: number }> = []
@@ -60,19 +53,8 @@ export default function CandleChart({
     const el = container.current
     if (!el || candles.length === 0) return
 
-    const up = cssVar('--color-up', '#34d399')
-    const down = cssVar('--color-down', '#fb8a8a')
-    const faint = cssVar('--color-faint', '#8c95aa')
-    const line = cssVar('--color-line', '#2a3142')
-
-    const chart = createChart(el, {
-      autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: faint, fontSize: 11 },
-      grid: { vertLines: { visible: false }, horzLines: { color: line } },
-      rightPriceScale: { borderVisible: false },
-      timeScale: { borderVisible: false, timeVisible: intraday, secondsVisible: false },
-      crosshair: { mode: CrosshairMode.Normal },
-    })
+    const { up, down, faint } = chartColors()
+    const chart = createCandleChart(el, intraday)
     chartRef.current = chart
 
     const series = chart.addSeries(CandlestickSeries, {

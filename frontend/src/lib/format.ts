@@ -29,6 +29,12 @@ export function money(value: number | null | undefined, currency?: string): stri
   }
 }
 
+/** Whole rupees in Indian grouping: ₹1,23,456 ('—' when there is no number). */
+const INR = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })
+export function inr(value: number | null | undefined): string {
+  return value == null || !Number.isFinite(value) ? '—' : INR.format(value)
+}
+
 export function signed(value: number | null | undefined, digits = 2): string {
   if (value == null || !Number.isFinite(value)) return '—'
   return `${value > 0 ? '+' : ''}${num(value, digits)}`
@@ -52,6 +58,11 @@ export function compact(value: number | null | undefined): string {
  * server event times (seen, created, run), not market bar dates. */
 export function serverTime(iso: string): Date {
   return new Date(/T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(iso) ? `${iso}Z` : iso)
+}
+
+/** "5 Nov 2026" for a server timestamp, "—" when there is none. */
+export function shortDate(iso: string | null | undefined): string {
+  return iso ? serverTime(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
 }
 
 /** "27m ago" in the chosen language (Western digits everywhere, as elsewhere in the app). */

@@ -11,7 +11,8 @@ import { useLiveQuotes } from '../lib/liveQuotes'
 import InsightLive from './InsightLive'
 import ExportMenu from './ExportMenu'
 import ScreenBuilder, { loadScreen } from './ScreenBuilder'
-import { Icon, ScrollBox, Segmented, Spinner } from './ui'
+import { Card, CardBody, CardHeader, Icon, ScrollBox, Segmented, Spinner } from './ui'
+import CardBoard, { type BoardItem } from './CardBoard'
 import InsightLoader from './InsightLoader'
 
 
@@ -57,31 +58,36 @@ const ASSETS = [
 
 /** Ready-made screens: fundamentals over a market's largest stocks, or price
  * and volume over its most-traded ETFs, or over the most-traded coins for crypto. */
-export default function ScreensCard({ market }: { market: string }) {
+/** `builder`: the screen builder on its own (its own menu entry) instead of the ready-made screens. */
+export default function ScreensCard({ market, builder = false }: { market: string; builder?: boolean }) {
   const crypto = market === 'crypto'
   const [asset, setAsset] = useState<ScreenAsset>('stock')
-  const etf = asset === 'etf' && ETF_MARKETS.includes(market)
+  const etf = !builder && asset === 'etf' && ETF_MARKETS.includes(market)
   const kind: ScreenAsset = etf ? 'etf' : 'stock'
   // Coins and ETFs have no fundamentals: price and volume columns, no market cap, no custom builder.
   const priceBased = crypto || etf
   const [presets, setPresets] = useState<ScreenPreset[]>([])
-  const [active, setActive] = useState(() => DEFAULT_PRESET(market, kind))
+  const [active, setActive] = useState(() => (builder ? CUSTOM : DEFAULT_PRESET(market, kind)))
   const [presetsFor, setPresetsFor] = useState(`${market}:${kind}`)
   const [sectors, setSectors] = useState<string[]>([])
   if (presetsFor !== `${market}:${kind}`) {
     setPresetsFor(`${market}:${kind}`)
     setPresets([])
-    setActive(DEFAULT_PRESET(market, kind))
+    setActive(builder ? CUSTOM : DEFAULT_PRESET(market, kind))
     setSectors([])
   }
   const [custom, setCustom] = useState<CustomScreen>(loadScreen)
   const [runs, setRuns] = useState(0)
   const customKey = `${JSON.stringify(custom)}#${runs}`
+  // A fresh builder has no rules yet: nothing is fetched and Results stays empty.
+  const idle = active === CUSTOM && !custom.rules.length
   // Membership is re-checked every 5 minutes; prices tick every second and
   // the price-based ratios follow them (see live()).
   const { data, error, at } = useInsight<ScreenResult>(
     () =>
-      active === CUSTOM
+      idle
+        ? new Promise<ScreenResult>(() => undefined)
+        : active === CUSTOM
         ? runCustomScreen(custom, market).then((d) => {
             setSectors(d.sectors)
             return d
@@ -100,39 +106,36 @@ export default function ScreensCard({ market }: { market: string }) {
 
 
   useEffect(() => {
-    if (!presets.length) listScreens(market, kind).then(setPresets).catch(() => undefined)
-  }, [presets.length, market, kind])
+    if (builder || presets.length) return
+    // A list that arrives after a switch to another market is dropped.
+    let live = true
+    listScreens(market, kind)
+      .then((p) => live && setPresets(p))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [builder, presets.length, market, kind])
 
 
   const english = useEnglishNames(market, data?.results ?? [])
   const activeTitle = active === CUSTOM ? 'your screen' : presets.find((p) => p.key === active)?.title ?? 'this screen'
   const top5 = results.slice(0, 5).map((r) => ({ symbol: r.symbol, market }))
 
-  return (
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold">Ready-made screens</h2>
-          <p className="text-xs text-muted">
-            {crypto
-              ? 'Momentum, strength vs Bitcoin, oversold and breakout picks from the most-traded coins'
-              : etf
-                ? "Liquidity, returns, strength vs the index and volatility picks from the market's main ETFs"
-                : "Value, growth, dividend and quality picks from the market's largest companies"}
-          </p>
-          {data && (
-            <InsightLive
-              live={ticking.status.updated != null ? { ...SCREEN_LIVE, open: Object.values(ticking.status.markets).some((m) => m.open) } : null}
-              at={at}
-              ticking={ticking.status.updated}
-              daily="Re-checked every 5 min"
-            />
-          )}
-        </div>
-        {ETF_MARKETS.includes(market) && <Segmented options={ASSETS} value={kind} onChange={(v) => setAsset(v as ScreenAsset)} size="sm" />}
-      </div>
-      <div className="space-y-4 px-5 pb-4">
-        <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 sm:mx-0 sm:flex-wrap sm:px-0">
+  const resultsTitle = builder ? 'Results' : 'Matches'
+  const cards: BoardItem[] = [
+    {
+      id: 'setup',
+      wide: true,
+      title: builder ? 'Your rules' : 'Pick a screen',
+      node: (
+        <Card>
+          <CardHeader
+            title={builder ? 'Your rules' : 'Pick a screen'}
+            description={builder ? 'metrics, values, sectors and columns; run it on the largest companies' : 'ready-made rule sets; pick one to see what passes it now'}
+          />
+          <CardBody className="space-y-3">
+        {!builder && <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
           {(presets.length ? presets : [{ key: DEFAULT_PRESET(market, kind), title: priceBased ? 'Most traded' : 'Low-multiple large caps' } as ScreenPreset]).map((p) => (
             <button
               key={p.key}
@@ -148,29 +151,32 @@ export default function ScreensCard({ market }: { market: string }) {
               {p.title}
             </button>
           ))}
-          {!priceBased && (
-            <button
-              type="button"
-              onClick={() => setActive(CUSTOM)}
-              title="Pick your own metrics, values, sectors and columns"
-              className={cx(
-                'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-3 py-1 text-xs',
-                active === CUSTOM ? 'border-accent bg-accent/10 text-fg' : 'border-dashed border-line text-muted hover:border-line-strong hover:text-fg',
-              )}
-            >
-              {loading && active === CUSTOM ? <Spinner className="h-3 w-3 text-accent" /> : <Icon name="filter" className="h-3 w-3" />}
-              Build your own
-            </button>
-          )}
-        </div>
+        </div>}
 
-        {active === CUSTOM && <ScreenBuilder key={market} spec={custom} sectors={sectors} running={loading} onRun={(spec) => {
+        {active === CUSTOM && <ScreenBuilder key={market} spec={custom} sectors={sectors} running={loading && !idle} onRun={(spec) => {
               setCustom(spec)
               setRuns((n) => n + 1)
+            }} onReset={() => {
+              setCustom(loadScreen())
+              setSectors([])
             }} />}
 
-        {error && <p className="text-sm text-down">{error}</p>}
-        {(loading || !data) && !error && (
+          </CardBody>
+        </Card>
+      ),
+    },
+    {
+      id: 'results',
+      wide: true,
+      title: resultsTitle,
+      node: (
+        <Card>
+          <CardHeader title={resultsTitle} description={`what passes ${activeTitle.toLowerCase()} now`} />
+          <CardBody className="space-y-4">
+
+        {idle && <p className="py-6 text-center text-sm text-muted">Choose a metric and a value above, then run the screen.</p>}
+        {!idle && error && <p className="text-sm text-down">{error}</p>}
+        {!idle && (loading || !data) && !error && (
           <div className="space-y-2">
             <InsightLoader
               key={active}
@@ -192,12 +198,14 @@ export default function ScreensCard({ market }: { market: string }) {
             )}
           </div>
         )}
-        {data && !loading && (
+        {!idle && data && !loading && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-muted">
-                <span className="font-medium text-fg">{data.description}.</span> {data.rules.join(' · ')}
-              </p>
+              <div className="space-y-1">
+                <p className="text-xs text-muted">
+                  <span className="font-medium text-fg">{data.description}.</span> {data.rules.join(' · ')}
+                </p>
+              </div>
               <div className="flex items-center gap-2">
               {market === 'china_a' && <EnglishToggle loading={english.loading} />}
               <ExportMenu
@@ -305,7 +313,38 @@ export default function ScreensCard({ market }: { market: string }) {
             </p>
           </div>
         )}
+          </CardBody>
+        </Card>
+      ),
+    },
+  ]
+
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold">{builder ? 'Build your own screen' : 'Ready-made screens'}</h2>
+          <p className="text-xs text-muted">
+            {builder
+              ? 'Pick your own metrics, values, sectors and columns, then run it on the largest companies'
+              : crypto
+              ? 'Momentum, strength vs Bitcoin, oversold and breakout picks from the most-traded coins'
+              : etf
+                ? "Liquidity, returns, strength vs the index and volatility picks from the market's main ETFs"
+                : "Value, growth, dividend and quality picks from the market's largest companies"}
+          </p>
+          {data && (
+            <InsightLive
+              live={ticking.status.updated != null ? { ...SCREEN_LIVE, open: Object.values(ticking.status.markets).some((m) => m.open) } : null}
+              at={at}
+              ticking={ticking.status.updated}
+              daily="Re-checked every 5 min"
+            />
+          )}
+        </div>
+        {!builder && ETF_MARKETS.includes(market) && <Segmented options={ASSETS} value={kind} onChange={(v) => setAsset(v as ScreenAsset)} size="sm" />}
       </div>
+      <CardBoard board={builder ? 'markets.custom' : 'markets.screens'} items={cards} />
     </div>
   )
 }

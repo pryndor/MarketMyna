@@ -5,7 +5,8 @@ import { cx } from '../lib/cx'
 import { compact, num, pct, price, relativeTime, trendClass } from '../lib/format'
 import { InsightActive, liveEvery, useFlash, useInsight } from '../lib/insight'
 import { useLiveQuotes } from '../lib/liveQuotes'
-import { ScrollBox, Segmented } from './ui'
+import { Card, CardBody, CardHeader, ScrollBox, Segmented } from './ui'
+import CardBoard, { type BoardItem } from './CardBoard'
 import InsightLive from './InsightLive'
 import InsightLoader from './InsightLoader'
 
@@ -26,7 +27,7 @@ const SIZES = [
 ]
 
 
-/** Market snapshot above the listings table: indices, breadth, leader boards, sectors. */
+/** Market pulse as cards on a board: indices and breadth, leaders, sectors. */
 export default function MarketPulse({ market, onCategory }: { market: string; onCategory: (category: string) => void }) {
   const [size, setSize] = useState('500')
   const [board, setBoard] = useState<Board>('gainers')
@@ -46,26 +47,23 @@ export default function MarketPulse({ market, onCategory }: { market: string; on
     ]),
   )
 
-  return (
-    <div>
-      <div className="flex items-center justify-between gap-3 px-5 py-3">
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold">Market pulse</h2>
-          {data && (
-            <p className="text-xs text-muted">
-              Leaders among the {data.universe.toLocaleString()} largest {sizeLabel}
-              {data.live?.live ? (data.live.open ? ' on live prices' : '') : data.as_of ? ` · prices ${relativeTime(data.as_of)}` : ''}
-            </p>
-          )}
-          {data && <InsightLive live={data.live} at={at} ticking={ticking.status.updated} />}
-        </div>
-      </div>
+  if (error) return <Card><p className="px-4 py-4 text-sm text-down">{error}</p></Card>
+  if (!data)
+    return (
+      <Card>
+        <InsightLoader className="min-h-56" steps={['Fetching index levels…', 'Counting advancing and declining stocks…', 'Ranking gainers and losers…', 'Weighing sectors by market cap…']} />
+      </Card>
+    )
 
-      <div className="space-y-4 px-5 pb-4">
-        {error && <p className="text-sm text-down">{error}</p>}
-        {!data && !error && <InsightLoader className="min-h-56" steps={['Fetching index levels…', 'Counting advancing and declining stocks…', 'Ranking gainers and losers…', 'Weighing sectors by market cap…']} />}
-        {data && (
-          <>
+  const items: BoardItem[] = [
+    {
+      id: 'overview',
+      wide: true,
+      title: 'Indices and breadth',
+      node: (
+        <Card>
+          <CardHeader title="Indices and breadth" description={`how many of the ${data.universe.toLocaleString()} largest ${sizeLabel} are up or down`} />
+          <CardBody>
             <div className="flex flex-wrap items-stretch gap-3">
               {data.indices.map((i) => (
                 <div key={i.name} className="min-w-[140px] rounded-lg bg-canvas px-3 py-2">
@@ -76,26 +74,59 @@ export default function MarketPulse({ market, onCategory }: { market: string; on
               ))}
               <Breadth breadth={data.breadth} />
             </div>
-
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-              <div className="min-w-0 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Segmented size="sm" value={board} onChange={(v) => setBoard(v as Board)} options={BOARDS} />
-                  <Segmented size="sm" value={size} onChange={setSize} options={SIZES} />
-                </div>
-                {rows.length > 0 && (
-                  <div className="text-xs text-faint">
-                    {rows.length} {rows.length === 1 ? 'stock' : 'stocks'} among the top {Number(size).toLocaleString()}
-                    {rows.length > 10 ? ' · scroll for more' : ''}
-                  </div>
-                )}
-                <MoverTable rows={rows} market={market} board={board} flash={ticking.flash} />
-              </div>
-              {data.sectors.length > 0 && <Sectors sectors={data.sectors} market={market} onCategory={onCategory} />}
+          </CardBody>
+        </Card>
+      ),
+    },
+    {
+      id: 'leaders',
+      title: 'Leaders',
+      node: (
+        <Card>
+          <CardHeader title="Leaders" description="gainers, losers, most active and stocks near their 52-week high or low" />
+          <CardBody className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Segmented size="sm" value={board} onChange={(v) => setBoard(v as Board)} options={BOARDS} />
+              <Segmented size="sm" value={size} onChange={setSize} options={SIZES} />
             </div>
-          </>
-        )}
+            {rows.length > 0 && (
+              <div className="text-xs text-faint">
+                {rows.length} {rows.length === 1 ? 'stock' : 'stocks'} among the top {Number(size).toLocaleString()}
+                {rows.length > 10 ? ' · scroll for more' : ''}
+              </div>
+            )}
+            <MoverTable rows={rows} market={market} board={board} flash={ticking.flash} />
+          </CardBody>
+        </Card>
+      ),
+    },
+    ...(data.sectors.length > 0
+      ? [{
+          id: 'sectors',
+          title: 'Sectors',
+          node: (
+            <Card>
+              <CardHeader title="Sectors" description="cap-weighted day change · click a sector to pin it" />
+              <CardBody>
+                <Sectors sectors={data.sectors} market={market} onCategory={onCategory} />
+              </CardBody>
+            </Card>
+          ),
+        }]
+      : []),
+  ]
+
+  return (
+    <div>
+      <div className="mb-3 min-w-0">
+        <h2 className="text-base font-semibold">Market pulse</h2>
+        <p className="text-xs text-muted">
+          Leaders among the {data.universe.toLocaleString()} largest {sizeLabel}
+          {data.live?.live ? (data.live.open ? ' on live prices' : '') : data.as_of ? ` · prices ${relativeTime(data.as_of)}` : ''}
+        </p>
+        <InsightLive live={data.live} at={at} ticking={ticking.status.updated} />
       </div>
+      <CardBoard board="markets.pulse" items={items} />
     </div>
   )
 }
@@ -171,7 +202,6 @@ function Sectors({ sectors, market, onCategory }: { sectors: Discovery['sectors'
   const sel = sectors.find((s) => s.sector === picked)
   return (
     <div className="min-w-0">
-      <div className="mb-2 text-xs font-medium text-muted">Sectors (cap-weighted day change) · click to pin</div>
       <ScrollBox className="pe-1">
         <ul className="space-y-1">
           {sectors.map((s) => {

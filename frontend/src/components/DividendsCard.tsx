@@ -38,7 +38,7 @@ export default function DividendsCard({ symbol, market }: { symbol: string; mark
     <Card id="section-dividends" section="Dividends">
       <CardHeader title="Dividends" description="Payment history and how the payout has grown" icon="portfolio" />
       <CardBody className="space-y-5">
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-4 @md:grid-cols-3">
           {stats.map(([label, value, sub]) => (
             <div key={label}>
               <div className="text-xs text-faint">{label}</div>
@@ -73,7 +73,7 @@ export default function DividendsCard({ symbol, market }: { symbol: string; mark
         {data.payments && data.payments.length > 0 && (
           <details className="text-sm">
             <summary className="cursor-pointer text-xs text-muted">Recent payments</summary>
-            <div className="mt-2 grid grid-cols-2 gap-x-6 sm:grid-cols-4">
+            <div className="mt-2 grid grid-cols-2 gap-x-6 @md:grid-cols-4">
               {data.payments.map((p) => (
                 <div key={p.date} className="flex justify-between border-b border-line py-1 text-xs">
                   <span className="text-muted">{p.date}</span>

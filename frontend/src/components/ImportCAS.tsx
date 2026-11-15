@@ -2,16 +2,11 @@ import { useState } from 'react'
 import { importFunds, parseCas, type CasPreview, type PortfolioSummary } from '../api/portfolio'
 import { cx } from '../lib/cx'
 import { toBase64 } from '../lib/files'
-import { errorMessage, num } from '../lib/format'
+import { errorMessage, inr, num } from '../lib/format'
 import { toast } from '../lib/toast'
 import { Button, Card, CardBody, CardHeader, Field, Input } from './ui'
 
 const MAX_BYTES = 10 * 1024 * 1024
-
-function inr(v: number | null | undefined): string {
-  if (v == null || !Number.isFinite(v)) return '—'
-  return v.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })
-}
 
 /** Upload a CAMS / KFintech CAS PDF, preview the funds, then sync units into the portfolio. */
 export default function ImportCAS({

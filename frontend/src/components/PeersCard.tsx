@@ -58,7 +58,7 @@ export default function PeersCard({ symbol, market }: { symbol: string; market: 
                   <th className="py-2 text-start font-medium">Company</th>
                   <th className="px-2 py-2 text-end font-medium">Mkt cap</th>
                   <th className="px-2 py-2 text-end font-medium">P/E</th>
-                  <th className="hidden px-2 py-2 text-end font-medium sm:table-cell">Day</th>
+                  <th className="hidden px-2 py-2 text-end font-medium @md:table-cell">Day</th>
                   <th className="py-2" />
                 </tr>
               </thead>
@@ -68,12 +68,12 @@ export default function PeersCard({ symbol, market }: { symbol: string; market: 
                     <td className="max-w-[12rem] py-2">
                       <Link to={`/analyze?symbol=${encodeURIComponent(p.symbol)}&market=${market}`} className="block truncate hover:text-accent-fg" title={p.name ?? p.symbol}>
                         <span className="font-mono text-xs font-medium">{p.symbol}</span>{' '}
-                        <span className="hidden text-xs text-muted sm:inline">{p.name}</span>
+                        <span className="hidden text-xs text-muted @md:inline">{p.name}</span>
                       </Link>
                     </td>
                     <td className="px-2 py-2 text-end">{compact(p.market_cap)}</td>
                     <td className="px-2 py-2 text-end">{num(p.pe, 1)}</td>
-                    <td className={`hidden px-2 py-2 text-end sm:table-cell ${trendClass(p.change_percent)}`}>{pct(p.change_percent, 1)}</td>
+                    <td className={`hidden px-2 py-2 text-end @md:table-cell ${trendClass(p.change_percent)}`}>{pct(p.change_percent, 1)}</td>
                     <td className="py-2 text-end">
                       <Link to={compareLink([me, { symbol: p.symbol, market }])} className="text-xs text-muted hover:text-accent-fg" title={`Compare ${me.symbol} with ${p.symbol}`}>
                         vs

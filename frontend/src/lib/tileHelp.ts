@@ -45,6 +45,29 @@ const TILE_HELP: Record<string, TileHelp> = {
     read: 'DCF adds up future cash flows (under the growth and discount rates you set) in today’s money. It also shows what growth today’s price already assumes. Graham’s formula is a quick check from earnings and growth.',
     note: 'Small changes in the assumptions move the result a lot.',
   },
+  'Discounted cash flow': {
+    about: 'Adds up the cash the business should make in future years, at the growth rate you set, and brings it back to today’s money.',
+    read: '"Model value / share" is that total per share. "Growth the price implies" turns it round: the yearly growth today’s price already assumes. The discount and terminal rates come from the Intrinsic value card. The Excel model is the same sum with live formulas.',
+    note: 'Small changes in the assumptions move the result a lot.',
+  },
+  'Excess return model': {
+    about: 'How banks and insurers are valued: their book value, plus today’s value of the profit they earn above the return investors require.',
+    read: 'A bank earning exactly its cost of equity is worth its book value; a higher return on equity is worth a premium, a lower one a discount.',
+  },
+  'Free cash flow': {
+    about: 'The cash left each year after the business pays for its plant and equipment: what can fund dividends, buybacks and paying down debt.',
+    read: 'The yield compares the latest year with today’s market value. FCF / net income above 1× means the profits are backed by cash.',
+  },
+  'Dividend discount model': {
+    about: 'Values the shares on their dividends alone, growing at the rate you set.',
+    read: 'It suits steady payers such as utilities and consumer staples. The discount and terminal rates come from the Intrinsic value card.',
+    note: 'It understates companies that return cash through buybacks or reinvest most of their profit.',
+  },
+  'Graham number': {
+    about: 'Benjamin Graham’s quick ceiling for a defensive investor: √(22.5 × earnings per share × book value per share).',
+    read: 'It is the price at a P/E of 15 and a P/B of 1.5 together. Price above it means the market pays more than that ceiling.',
+    note: 'It understates firms whose value sits in brands, software or people.',
+  },
   'Investor checklists': {
     about: 'The company’s filings run through the published rules of five investing styles: Graham, Buffett-style quality, Lynch, Greenblatt and a Howard Marks-style risk check.',
     read: 'Each rule passes or fails with its number, so you can see which styles the company fits.',

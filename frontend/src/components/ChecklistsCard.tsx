@@ -43,7 +43,7 @@ export default function ChecklistsCard({ symbol, market }: { symbol: string; mar
           <Skeleton className="h-48 w-full" />
         ) : (
           <>
-            <div className="grid gap-3 lg:grid-cols-2">
+            <div className="grid gap-3 @3xl:grid-cols-2">
               {data.lenses.map((l) => (
                 <div key={l.key} className="min-w-0 rounded-lg border border-line px-3 py-2.5">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">

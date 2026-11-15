@@ -21,6 +21,7 @@ function lastMove(r: PolicyRate): string {
 /** Policy rates of about 40 central banks with their last move and real rate. */
 export default function CentralBanks() {
   const [rows, setRows] = useState<PolicyRate[] | null>(null)
+  const [now] = useState(() => Date.now())
   const [meta, setMeta] = useState<{ stale: boolean; source: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [all, setAll] = useState(false)
@@ -37,7 +38,7 @@ export default function CentralBanks() {
   }, [])
 
   const shown = rows ? (all ? rows : rows.slice(0, SHORT)) : []
-  const old = (d: string) => Date.now() - new Date(d).getTime() > 60 * 86400000
+  const old = (d: string) => now - new Date(d).getTime() > 60 * 86400000
 
   return (
     <div>
