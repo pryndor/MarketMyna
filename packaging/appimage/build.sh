@@ -65,6 +65,9 @@ sed "s/@VERSION@/$version/" "$HERE/io.github.pryndor.MarketMyna.appdata.xml" \
 # Byte-code caches are rebuilt on demand; leave them out to keep the image small.
 find AppDir -name __pycache__ -type d -prune -exec rm -rf {} +
 
+# Extracted folders can come out as 0700; the AppImage is run by other users.
+chmod -R a+rX,go-w AppDir
+
 # 4. Pack it.
 curl -fsSL -o appimagetool \
   "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$ARCH.AppImage"
