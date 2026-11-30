@@ -112,6 +112,20 @@ pip install marketmyna
 marketmyna
 ```
 
+**Linux without Python: the AppImage.** Download `MarketMyna-x86_64.AppImage` from the
+[latest release](https://github.com/pryndor/MarketMyna/releases/latest), then:
+
+```bash
+chmod +x MarketMyna-x86_64.AppImage
+./MarketMyna-x86_64.AppImage              # same options: --port 9000, --no-browser
+```
+
+It brings its own Python and runs on x86_64 Linux with glibc 2.28 or newer (2019 on). To update, download the new
+AppImage. No FUSE? Run it with `--appimage-extract-and-run`.
+
+**Arch Linux:** `packaging/arch/PKGBUILD` installs that AppImage as the `marketmyna` command with a menu entry
+(`cd packaging/arch && makepkg -si`); AUR package name: `marketmyna-bin`.
+
 **Update:** **Settings -> Updates -> Update now** in the app, or `pipx upgrade marketmyna`
 (`pip install --upgrade marketmyna` in a venv). Your data is kept.
 
@@ -224,7 +238,7 @@ cd frontend && npm run dev   # another terminal: http://localhost:5174, sends /a
 If the API runs on another port, start the frontend with `MARKETMYNA_API=http://127.0.0.1:<port> npm run dev`.
 
 Tests: `pip install pytest && python -m pytest -q`. GitHub Actions runs them, builds the frontend and starts the
-app on Linux, Windows and macOS for every push (`.github/workflows/ci.yml`).
+app on Linux, Windows and macOS for every push, and the suite on Python 3.11 and 3.14 (`.github/workflows/ci.yml`).
 
 ## Layout
 
@@ -236,6 +250,7 @@ app on Linux, Windows and macOS for every push (`.github/workflows/ci.yml`).
 | `marketmyna/strategies/` | AI strategy playbooks |
 | `frontend/` | React + Vite + Tailwind app |
 | `tests/` | pytest suite |
+| `packaging/` | Linux AppImage build (`appimage/build.sh`) and the Arch Linux `PKGBUILD` |
 
 ## Built with
 

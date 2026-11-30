@@ -184,12 +184,16 @@ def risk(nav: pd.Series, bench: Optional[pd.Series] = None) -> Optional[dict]:
     fund = _returns(nav, since)
     if len(fund) < 120:
         return None
-    out = {"years": RISK_YEARS, "from": str(fund.index[0].date()), "risk_free": RISK_FREE * 100,
+    # A fund younger than RISK_YEARS is measured over its whole life; "months"
+    # says how long that really is so nobody labels it "last 3 years".
+    months = int(round((fund.index[-1] - fund.index[0]).days / 30.44))
+    out = {"years": RISK_YEARS, "months": months, "full": months >= RISK_YEARS * 12 - 1,
+           "from": str(fund.index[0].date()), "risk_free": RISK_FREE * 100,
            **ratios(fund, RISK_FREE), "beta": None, "alpha": None, "correlation": None,
            "bench_annual_return": None, "bench_volatility": None, "bench_max_drawdown": None}
     if bench is not None and len(bench):
         b = _returns(bench, since)
-        pair = pd.concat([fund, b], axis=1, keys=["f", "b"]).dropna()
+        pair = pd.concat([fund, b], axis=1, keys=["f", "b"], sort=True).dropna()
         if len(pair) >= 120:
             bvar = float(pair["b"].var())
             beta = float(pair["f"].cov(pair["b"]) / bvar) if bvar else None

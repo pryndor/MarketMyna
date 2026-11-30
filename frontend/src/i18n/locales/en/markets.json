@@ -162,6 +162,7 @@
       "countries": { "label": "Countries", "inline": "countries" },
       "commodities": { "label": "Commodities", "inline": "commodities" },
       "oil": { "label": "Oil sensitivity", "inline": "oil sensitivity" },
+      "ipos": { "label": "IPOs", "inline": "IPOs" },
       "custom": { "label": "Build your own screen", "inline": "your own screen" }
     },
     "more": "More"

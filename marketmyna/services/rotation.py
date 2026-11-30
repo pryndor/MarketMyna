@@ -21,7 +21,7 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-ROTATION_MARKETS = ("india", "us", "china_a", "hong_kong", "crypto")
+ROTATION_MARKETS = ("india", "us", "china_a", "hong_kong", "crypto", "canada", "uk", "australia", "singapore", "israel")
 
 # Crypto has no sectors in the listings; these are the usual narrative
 # groups, each an equal-weight basket measured against Bitcoin.
@@ -170,7 +170,7 @@ def build(market: str, rows: Optional[list[dict]] = None, fetch: Fetch = _closes
         return build_crypto(live=live)
     from ..data.listings import get_store
     from .analysis_run import MARKET_INDICES, yahoo_symbol
-    from .live_market import extend_all
+    from .live_market import extend_all, listing_units
 
     if rows is None and not live:
         with _lock:
@@ -181,6 +181,7 @@ def build(market: str, rows: Optional[list[dict]] = None, fetch: Fetch = _closes
     bench_ticker, bench_name = MARKET_INDICES[market][0]
     tickers = {r["symbol"]: yahoo_symbol(r["symbol"], market) for g in groups.values() for r in g}
     closes = _cached_closes(market, list(dict.fromkeys([*tickers.values(), bench_ticker])), fetch, rows is None)
+    closes = listing_units(market, closes, {tickers[r["symbol"]]: r.get("price") for g in groups.values() for r in g})
     if live:
         closes = extend_all(closes, live)
     if bench_ticker not in closes:

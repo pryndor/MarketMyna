@@ -144,3 +144,10 @@ def test_ratios_dropped_when_accounts_and_price_use_different_currencies():
     m = screens.metrics(info)
     assert m["pe"] == 28 and m["pb"] is None and m["ev_ebitda"] is None and m["fcf_yield"] is None
     assert screens.metrics({**info, "financialCurrency": "USD"})["pb"] == 83
+    # London / Tel Aviv quote in pence / agorot: same currency as pounds / shekels
+    assert screens.metrics({**info, "currency": "GBp", "financialCurrency": "GBP"})["pb"] == 83
+    assert screens.metrics({**info, "currency": "ILA", "financialCurrency": "ILS"})["pb"] == 83
+    assert screens.metrics({**info, "currency": "GBp", "financialCurrency": "USD"})["pb"] is None
+    # a pence EPS against a pounds price: P/E read in the major unit
+    assert screens.metrics({"trailingPE": 0.343239, "currency": "GBp", "financialCurrency": "GBP"})["pe"] == pytest.approx(34.3239)
+    assert screens.metrics({"trailingPE": 0.343239, "currency": "USD", "financialCurrency": "USD"})["pe"] == pytest.approx(0.343239)

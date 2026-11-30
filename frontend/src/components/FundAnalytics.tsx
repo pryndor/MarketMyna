@@ -215,7 +215,11 @@ export default function FundAnalytics({ code }: { code: string }) {
         title={bench ? `Risk against the ${bench}` : 'Risk'}
         subtitle={
           data.risk
-            ? `Last ${data.risk.years} years of daily returns (since ${data.risk.from}).${bench ? '' : ' No free index matches this category, so it is measured on its own.'}`
+            ? `${
+                data.risk.full === false
+                  ? `Fund is younger than ${data.risk.years} years: ${data.risk.months} months of daily returns (since ${data.risk.from}).`
+                  : `Last ${data.risk.years} years of daily returns (since ${data.risk.from}).`
+              }${bench ? '' : ' No free index matches this category, so it is measured on its own.'}`
             : 'Not enough history yet.'
         }
       >

@@ -128,3 +128,21 @@ def test_memo_shares_one_computation():
     for _ in range(3):
         L.memo(("t",), lambda: calls.append(1) or len(calls))
     assert calls == [1]
+
+
+def test_world_markets_get_live_prices_in_major_units(monkeypatch):
+    """Canada / UK / Australia / Singapore / Israel run on the regular feed's
+    daily bars; London and Tel Aviv come in pence / agorot and are scaled."""
+    import yfinance as yf
+
+    for m in ("canada", "uk", "australia", "singapore", "israel"):
+        assert m in L.REFRESH and m in L.TOP and m in L.FETCHERS and m in L.TIMEZONES
+    idx = pd.to_datetime(["2026-11-26", "2026-11-27"])
+    cols = pd.MultiIndex.from_product([["SHEL.L", "RY.TO"], ["Close", "Volume"]])
+    df = pd.DataFrame([[3600.0, 10.0, 260.0, 5.0], [3640.0, 20.0, 265.2, 7.0]], index=idx, columns=cols)
+    monkeypatch.setattr(yf, "download", lambda *a, **k: df)
+    uk = L.FETCHERS["uk"](["SHEL.L"])
+    assert uk["SHEL.L"]["price"] == 36.4 and uk["SHEL.L"]["change"] == 0.4
+    assert uk["SHEL.L"]["change_percent"] == 1.11 and uk["SHEL.L"]["volume"] == 20.0
+    ca = L.FETCHERS["canada"](["RY.TO"])
+    assert ca["RY.TO"]["price"] == 265.2 and ca["RY.TO"]["change_percent"] == 2.0

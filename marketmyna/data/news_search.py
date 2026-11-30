@@ -38,6 +38,7 @@ logger = logging.getLogger(__name__)
 _UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"}
 _TIMEOUT = 15
 _CACHE_SECONDS = 30 * 60
+_CACHE_MAX = 2000  # lookups kept; one per stock, so crawlers walking every page can't grow it forever
 
 # Titles that are quote pages, not news.
 _JUNK = re.compile(r"stock price, news, quote|share price today|live share price|stock quote|historical prices", re.I)
@@ -276,6 +277,12 @@ class NewsSearchService:
                 break
 
         with self._lock:
+            if len(self._cache) >= _CACHE_MAX:
+                now = time.monotonic()
+                for k in [k for k, v in self._cache.items() if now - v[0] >= _CACHE_SECONDS]:
+                    del self._cache[k]
+                while len(self._cache) >= _CACHE_MAX:  # all fresh: drop the oldest
+                    del self._cache[next(iter(self._cache))]
             self._cache[cache_key] = (time.monotonic(), items)
         return items
 

@@ -78,3 +78,10 @@ def test_live_prices_scale_minor_units():
     assert live_quotes._minor_divisor("israel", "TEVA.TA") == 100.0
     assert live_quotes._minor_divisor("canada", "SHOP.TO") == 1.0
     assert "uk" in live_quotes.REFRESH
+
+
+def test_toronto_preferred_lines_are_tagged_without_parent_market_cap():
+    r = lst.world_row(_q("ENB-PFA.TO", "CAD", 25.0, "ENBRIDGE INC PFD", "Enbridge Inc.", shares=2.2e9), "canada")
+    assert r["name"] == "Enbridge Inc. (preferred)" and r["market_cap"] is None
+    common = lst.world_row(_q("TECK-B.TO", "CAD", 60.0, "TECK RESOURCES", "Teck Resources", shares=5e8), "canada")
+    assert common["market_cap"] == pytest.approx(3e10) and "(preferred)" not in common["name"]

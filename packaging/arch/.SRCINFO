@@ -1,0 +1,22 @@
+pkgbase = marketmyna-bin
+	pkgdesc = Stock analysis, screening, portfolios and alerts with AI analysts (opens in your browser)
+	pkgver = 0.5.0
+	pkgrel = 1
+	url = https://github.com/pryndor/MarketMyna
+	arch = x86_64
+	license = Apache-2.0
+	depends = glibc
+	depends = zlib
+	depends = hicolor-icon-theme
+	optdepends = xdg-utils: open the app in your browser on start
+	provides = marketmyna
+	conflicts = marketmyna
+	noextract = MarketMyna-0.5.0-x86_64.AppImage
+	options = !strip
+	options = !debug
+	source = MarketMyna-0.5.0-x86_64.AppImage::https://github.com/pryndor/MarketMyna/releases/download/v0.5.0/MarketMyna-x86_64.AppImage
+	source = LICENSE-0.5.0::https://raw.githubusercontent.com/pryndor/MarketMyna/v0.5.0/LICENSE
+	sha256sums = SKIP
+	sha256sums = SKIP
+
+pkgname = marketmyna-bin

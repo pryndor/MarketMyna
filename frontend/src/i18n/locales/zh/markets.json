@@ -266,6 +266,7 @@
         "label": "油价敏感度",
         "inline": "油价敏感度"
       },
+      "ipos": { "label": "新股发行", "inline": "新股发行" },
       "custom": { "label": "自建筛选", "inline": "自建筛选" }
     },
     "more": "更多"

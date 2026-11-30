@@ -10,6 +10,8 @@ const INSTALL_LABEL: Record<UpdateCheck['install'], string> = {
   source: 'Installed from source (git)',
   zip: 'Installed from a release zip',
   package: 'Installed with pipx / pip',
+  appimage: 'Running the Linux AppImage',
+  aur: 'Installed from the Arch Linux (AUR) package',
 }
 
 const INTERVALS = [

@@ -18,6 +18,7 @@ import EstimatesCard from '../components/EstimatesCard'
 import EtfCard from '../components/EtfCard'
 import FundsHoldingCard from '../components/FundsHoldingCard'
 import ValuationMeter from '../components/ValuationMeter'
+import KeyFacts, { type FactView } from '../components/KeyFacts'
 import TradeSetupCard from '../components/TradeSetupCard'
 import DividendsCard from '../components/DividendsCard'
 import SectionIndex from '../components/SectionIndex'
@@ -62,7 +63,7 @@ import { shows, useSection, type Section } from '../lib/section'
 import { getJSON, setJSON } from '../lib/storage'
 import { ETHICAL_BADGE } from '../lib/ethical'
 
-/** What Analyze is for in each login area (null = no area chosen yet). */
+/** What Analyze is for in each area (null = no area chosen yet). */
 const AREA_COPY: Record<Section | 'none', { description: string; mode: string; emptyTitle: string; empty: string }> = {
   trader: {
     description: 'Trend, momentum, support and resistance, volatility and news for short-term trades - plus an AI summary with a bullish / neutral / bearish outlook.',
@@ -122,7 +123,13 @@ function saveRecent(symbol: string, market: string, name?: string) {
 
 /** Mutual funds (AMFI scheme codes) live in India. */
 function isFund(sym: string, mkt: string): boolean {
-  return mkt === 'india' && /^\d+$/.test(sym)
+  return (mkt === 'india' || mkt === 'mf') && /^\d+$/.test(sym)
+}
+
+/** Holdings and watch lists keep funds under market "mf"; Analyze runs them as India. */
+function pageMarket(mkt: string | null): string {
+  const m = (mkt ?? 'us').toLowerCase()
+  return m === 'mf' ? 'india' : m
 }
 
 /** "Parag Parikh Flexi Cap Fund - Direct Plan - Growth" -> "Parag Parikh Flexi Cap Fund". */
@@ -143,7 +150,7 @@ function prettyAgent(name: string): string {
 export default function AnalyzePage() {
   const [params, setParams] = useSearchParams()
   const [symbol, setSymbol] = useState(params.get('symbol') ?? '')
-  const [market, setMarket] = useState(params.get('market') ?? 'us')
+  const [market, setMarket] = useState(pageMarket(params.get('market')))
   // Two tools on one page: stocks (quote, chart, AI pipeline) and mutual funds
   // (holdings, competitors, SIP). ?view=funds, or a fund's scheme code, opens funds.
   const [kind, setKind] = useState<Kind>(() =>
@@ -162,7 +169,7 @@ export default function AnalyzePage() {
   // Deep link: /?symbol=AAPL&market=us opens straight onto that quote.
   const [active, setActive] = useState<{ symbol: string; market: string } | null>(() => {
     const s = params.get('symbol')
-    return s ? { symbol: s.toUpperCase(), market: params.get('market') ?? 'us' } : null
+    return s ? { symbol: s.toUpperCase(), market: pageMarket(params.get('market')) } : null
   })
   const [quote, setQuote] = useState<Quote | null>(null)
   const [quoteError, setQuoteError] = useState<string | null>(null)
@@ -263,7 +270,8 @@ export default function AnalyzePage() {
     setParams(next === 'funds' ? { view: 'funds' } : {}, { replace: true })
   }
 
-  function select(sym: string, mkt: string, remember = true, name?: string) {
+  function select(sym: string, rawMkt: string, remember = true, name?: string) {
+    const mkt = pageMarket(rawMkt)
     const clean = sym.trim().toUpperCase()
     if (!clean) return null
     const fund = isFund(clean, mkt)
@@ -376,6 +384,35 @@ export default function AnalyzePage() {
     // Opened from far down the page: bring the new view's top into sight.
     const top = areaRef.current?.getBoundingClientRect().top
     if (top != null && top < 0) areaRef.current?.scrollIntoView({ block: 'start' })
+  }
+
+  /** A key fact in the stock bar: open its view, wait for the card to load,
+   * then bring it into sight below the pinned bar and mark it briefly. */
+  function openSection(view: FactView | 'checks', section: string) {
+    // Trader section has no Valuation view: its numbers sit in Fundamentals.
+    if (!views.some((v) => v.id === view)) {
+      if (view !== 'value') return openView('summary')
+      view = 'fundamentals'
+      section = 'section-fundamentals-valuation'
+    }
+    openView(view)
+    const started = Date.now()
+    const find = () => {
+      // Every view is mounted hidden in the background, so wait until the
+      // card is on screen (its view shown and its data loaded).
+      const el = document.getElementById(section)
+      if (!el || !el.getClientRects().length) {
+        if (Date.now() - started < 8000) window.setTimeout(find, 150)
+        return
+      }
+      const bar = document.querySelector<HTMLElement>('[data-stock-bar]')
+      const pinned = bar && getComputedStyle(bar).position === 'sticky'
+      el.style.scrollMarginTop = `${(pinned ? bar.offsetHeight : 0) + 16}px`
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      el.classList.add('ring-2', 'ring-accent')
+      window.setTimeout(() => el.classList.remove('ring-2', 'ring-accent'), 1800)
+    }
+    window.setTimeout(find, 50)
   }
 
   function renderView(id: ViewId, on: { symbol: string; market: string }) {
@@ -564,7 +601,7 @@ export default function AnalyzePage() {
             onRun={() => void runAnalysis(active)}
             onCancel={() => abortRef.current?.abort()}
             onOpen={(row) => select(row.symbol, row.market, true, row.name)}
-            onEthical={() => openView('checks')}
+            onFact={openSection}
           />
         ) : (
         <Card>
@@ -847,7 +884,7 @@ function StockBar({
   onRun,
   onCancel,
   onOpen,
-  onEthical,
+  onFact,
   noAi,
 }: {
   symbol: string
@@ -860,7 +897,7 @@ function StockBar({
   onRun: () => void
   onCancel: () => void
   onOpen: (row: Listing) => void
-  onEthical: () => void
+  onFact: (view: FactView | 'checks', section: string) => void
   noAi: boolean
 }) {
   const { t } = useTranslation('markets')
@@ -877,7 +914,7 @@ function StockBar({
   }
 
   return (
-    <div className="@container z-20 rounded-lg border border-line bg-surface/95 shadow-panel backdrop-blur md:sticky md:top-2">
+    <div data-stock-bar className="@container z-20 rounded-lg border border-line bg-surface/95 shadow-panel backdrop-blur md:sticky md:top-2">
       <div className="flex flex-col gap-3 px-4 py-3 @5xl:flex-row @5xl:items-center @5xl:justify-between">
         <div data-shot-context={shown} data-shot-symbol={symbol} data-shot-market={market} className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1">
           <h2 className="min-w-0 max-w-full truncate text-lg font-semibold" title={name ?? shown}>
@@ -897,17 +934,6 @@ function StockBar({
               ISIN {listing.isin}
             </button>
           )}
-          <span className="rounded bg-raised px-1.5 py-0.5 text-xs text-muted">{labelFor(MARKETS, market)}</span>
-          {tag && (
-            <button
-              type="button"
-              onClick={onEthical}
-              title={listing?.shariah_reason ?? 'Open the Ethical screen for this stock'}
-              className={cx('rounded px-1.5 py-0.5 text-xs font-medium hover:underline', ETHICAL_BADGE[tag])}
-            >
-              {t(`badge.${tag}`)}
-            </button>
-          )}
           {head ? (
             <span className="flex items-baseline gap-2">
               <span className="tabular text-lg font-semibold">{num(head.price)}</span>
@@ -921,7 +947,7 @@ function StockBar({
         </div>
         <div className="flex flex-wrap items-center gap-2 @5xl:shrink-0 @5xl:flex-nowrap">
           <form
-            className="w-full sm:w-52"
+            className="w-full sm:w-72"
             onSubmit={(e) => {
               e.preventDefault()
               if (text.trim()) void open()
@@ -936,6 +962,7 @@ function StockBar({
               }}
               onSubmit={() => text.trim() && void open()}
               placeholder="Open another stock…"
+              inputClassName="border-line-strong! hover:border-faint! focus:border-accent!"
             />
           </form>
           <WatchButton
@@ -969,6 +996,13 @@ function StockBar({
           )}
         </div>
       </div>
+      <KeyFacts
+        symbol={symbol}
+        market={market}
+        flags={listing?.risk}
+        ethical={tag ? { label: t(`badge.${tag}`), tone: ETHICAL_BADGE[tag], reason: listing?.shariah_reason } : null}
+        onView={onFact}
+      />
       {others.length > 0 && (
         <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-line px-4 py-1.5">
           <span className="me-1 shrink-0 text-xs text-faint">Recent</span>

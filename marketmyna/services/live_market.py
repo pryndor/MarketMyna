@@ -19,7 +19,9 @@ live prices:
 
 Sources: the broker feed for India when it is set up (else the regular feed),
 the US screener (whole market, one call), the crypto exchange's tickers (whole
-market, one call), batched exchange quotes for China A / Hong Kong.
+market, one call), batched exchange quotes for China A / Hong Kong, and the
+regular feed's daily bars for the largest names of the markets under "All
+markets" (Canada, UK, Australia, Singapore, Israel).
 """
 
 from __future__ import annotations
@@ -36,6 +38,10 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
+# The markets under "All markets" (marketmyna/data/listings.py WORLD_MARKETS) and their exchanges' time zones.
+WORLD = {"canada": "America/Toronto", "uk": "Europe/London", "australia": "Australia/Sydney",
+         "singapore": "Asia/Singapore", "israel": "Asia/Jerusalem"}
+
 # Seconds between upstream refreshes per market while it is open.
 REFRESH = {
     "india": float(os.environ.get("LIVE_MARKET_REFRESH_INDIA", 60)),
@@ -43,6 +49,8 @@ REFRESH = {
     "china_a": float(os.environ.get("LIVE_MARKET_REFRESH_CHINA_A", 60)),
     "hong_kong": float(os.environ.get("LIVE_MARKET_REFRESH_HONG_KONG", 60)),
     "crypto": float(os.environ.get("LIVE_MARKET_REFRESH_CRYPTO", 15)),
+    # More markets (under "All markets"): the regular feed's daily bars, like India without the broker.
+    **{m: float(os.environ.get(f"LIVE_MARKET_REFRESH_{m.upper()}", 120)) for m in WORLD},
 }
 # The regular feed is slow for hundreds of Indian names and lags anyway.
 INDIA_FEED_REFRESH = float(os.environ.get("LIVE_MARKET_REFRESH_INDIA_FEED", 120))
@@ -52,13 +60,14 @@ TOP = {
     "india": int(os.environ.get("LIVE_MARKET_TOP_INDIA", 500)),
     "china_a": int(os.environ.get("LIVE_MARKET_TOP_CHINA_A", 1000)),
     "hong_kong": int(os.environ.get("LIVE_MARKET_TOP_HONG_KONG", 600)),
+    **{m: int(os.environ.get(f"LIVE_MARKET_TOP_{m.upper()}", 300)) for m in WORLD},
 }
 WATCH_SECONDS = 120  # nobody asked for two minutes: stop refreshing
 MAX_AGE = 18 * 3600  # older quotes are from an earlier session: not used
 LATEST_SECONDS = 60
 YAHOO_CHUNK = 150
 TIMEZONES = {"india": "Asia/Kolkata", "us": "America/New_York", "china_a": "Asia/Shanghai",
-             "hong_kong": "Asia/Hong_Kong", "crypto": "UTC"}
+             "hong_kong": "Asia/Hong_Kong", "crypto": "UTC", **WORLD}
 
 
 def _now() -> float:
@@ -289,6 +298,7 @@ def _yahoo_daily(symbols: list[str], name: str) -> dict[str, dict]:
 
     from ..utils.yf_lock import YF_DOWNLOAD_LOCK
     from .analysis_run import yahoo_symbol
+    from .live_quotes import _minor_divisor
 
     out: dict[str, dict] = {}
     now = _now()
@@ -306,7 +316,9 @@ def _yahoo_daily(symbols: list[str], name: str) -> dict[str, dict]:
                 continue
             if len(frame) < 2:
                 continue
-            price, prev = float(frame["Close"].iloc[-1]), float(frame["Close"].iloc[-2])
+            # London / Tel Aviv bars come in pence / agorot; the listings show pounds / shekels.
+            div = _minor_divisor(name, yt)
+            price, prev = float(frame["Close"].iloc[-1]) / div, float(frame["Close"].iloc[-2]) / div
             out[sym] = {"price": round(price, 4), "change": round(price - prev, 4),
                         "change_percent": round((price / prev - 1) * 100, 2) if prev else None,
                         "volume": _num(frame["Volume"].iloc[-1]) if "Volume" in frame else None,
@@ -320,6 +332,7 @@ FETCHERS = {
     "crypto": _fetch_crypto,
     "china_a": lambda symbols: _tencent(symbols, "china_a"),
     "hong_kong": lambda symbols: _tencent(symbols, "hong_kong"),
+    **{m: (lambda symbols, m=m: _yahoo_daily(symbols, m)) for m in WORLD},
 }
 
 
@@ -448,6 +461,35 @@ def extend_all(closes: dict[str, pd.Series], prices: dict[str, dict]) -> dict[st
     for t, q in prices.items():
         if t in out and q:
             out[t] = extend(out[t], q.get("price"), q.get("day"))
+    return out
+
+
+def listing_units(name: str, closes: dict, ref: dict[str, float]) -> dict:
+    """UK / Israel history from the feed comes in pence / agorot, the listings
+    and live prices in pounds / shekels. `ref` = ticker -> listing price; a
+    series (or a frame's Close) about 100x its listing price is scaled down,
+    so today's live price can extend it. Other markets pass through."""
+    from .live_quotes import MINOR_UNITS
+
+    div = MINOR_UNITS.get(name)
+    if not div:
+        return closes
+    out = dict(closes)
+    for t, data in closes.items():
+        ref_price = ref.get(t)
+        if not ref_price or data is None or len(data) == 0:
+            continue
+        frame = isinstance(data, pd.DataFrame)
+        col = data["Close"] if frame else data
+        last = col.dropna()
+        if last.empty or not 30 <= float(last.iloc[-1]) / ref_price <= 300:
+            continue
+        if frame:
+            data = data.copy()
+            data["Close"] = data["Close"] / div
+            out[t] = data
+        else:
+            out[t] = data / div
     return out
 
 

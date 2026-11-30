@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.pryndor.MarketMyna</id>
+  <name>MarketMyna</name>
+  <summary>Stock analysis, screening, portfolios and alerts</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <description>
+    <p>
+      Stock analysis, screening, portfolios and alerts for India, US, China, Hong Kong,
+      more world markets and crypto, with optional AI analysts. Runs on your own computer
+      and opens in your browser. Directions are shown as bullish, neutral or bearish only:
+      no buy or sell calls.
+    </p>
+  </description>
+  <launchable type="desktop-id">marketmyna.desktop</launchable>
+  <url type="homepage">https://github.com/pryndor/MarketMyna</url>
+  <url type="bugtracker">https://github.com/pryndor/MarketMyna/issues</url>
+  <releases>
+    <release version="@VERSION@"/>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>

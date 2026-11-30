@@ -61,6 +61,9 @@ def test_risk_beta_alpha_capture():
     assert out["up_capture"] == pytest.approx(0.5, abs=0.01) and out["down_capture"] == pytest.approx(0.5, abs=0.01)
     assert out["correlation"] == pytest.approx(1, abs=1e-6)
     assert fa.risk(fund.iloc[:50], bench) is None  # too short
+    assert out["full"] is True
+    young = fa.risk(fund.iloc[-200:], bench)  # about 9 months
+    assert young["full"] is False and 8 <= young["months"] <= 10
 
 
 def test_drawdowns_episodes_and_recovery():

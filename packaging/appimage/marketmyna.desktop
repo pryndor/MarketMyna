@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=MarketMyna
+GenericName=Stock analysis
+Comment=Stock analysis, screening, portfolios and alerts (opens in your browser)
+Exec=marketmyna
+Icon=marketmyna
+Terminal=false
+Categories=Office;Finance;
+Keywords=stocks;screener;portfolio;mutual funds;
+StartupNotify=false

@@ -1,3 +1,4 @@
+import { analyzeLink } from '../api/listings'
 import { Link } from 'react-router-dom'
 import { getCrudeSensitivity, type CrudeSensitivity as Data } from '../api/macro'
 import { cx } from '../lib/cx'
@@ -23,7 +24,10 @@ function BetaBar({ beta, significant }: { beta: number; significant: boolean }) 
   )
 }
 
-const MARKET_NOUN: Record<string, string> = { india: 'Indian', us: 'US', hong_kong: 'Hong Kong', china_a: 'China A-share' }
+const MARKET_NOUN: Record<string, string> = {
+  india: 'Indian', us: 'US', hong_kong: 'Hong Kong', china_a: 'China A-share',
+  canada: 'Canadian', uk: 'UK', australia: 'Australian', singapore: 'Singapore', israel: 'Israeli',
+}
 
 /** How oil-linked stocks have moved with crude in local currency, net of the market. */
 export default function CrudeSensitivity({ market = 'india' }: { market?: string } = {}) {
@@ -68,7 +72,7 @@ export default function CrudeSensitivity({ market = 'india' }: { market?: string
                   <div className="divide-y divide-line rounded-lg bg-canvas px-3">
                     {g.stocks.map((s) => (
                       <div key={s.symbol} className="grid grid-cols-[minmax(0,1fr)_5rem_3.5rem] items-center gap-3 py-2 text-sm sm:grid-cols-[12rem_minmax(0,1fr)_4rem_7rem]">
-                        <Link to={`/analyze?symbol=${s.symbol}&market=${linkMarket}`} className="min-w-0 truncate hover:text-accent-fg" title={s.name}>
+                        <Link to={analyzeLink({ symbol: s.symbol, market: linkMarket })} className="min-w-0 truncate hover:text-accent-fg" title={s.name}>
                           <span className="font-mono text-xs font-medium">{s.symbol}</span>{' '}
                           <span className="hidden text-xs text-muted sm:inline">{s.name}</span>
                         </Link>

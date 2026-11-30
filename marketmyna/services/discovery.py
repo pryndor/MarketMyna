@@ -17,7 +17,8 @@ from typing import Optional
 
 logger = logging.getLogger(__name__)
 
-DISCOVERY_MARKETS = ("india", "us", "china_a", "hong_kong", "crypto")
+# Plus the markets under "All markets" (Market pulse and the trader's Hot stocks).
+DISCOVERY_MARKETS = ("india", "us", "china_a", "hong_kong", "crypto", "canada", "uk", "australia", "singapore", "israel")
 INDEX_TTL = 60
 TOP = 50  # rows per leader board (the table scrolls)
 SECTOR_MEMBERS = 8  # stocks listed when a sector is pinned

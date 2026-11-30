@@ -389,3 +389,37 @@ export interface IndexBoardData {
 export async function getIndexBoard(market: string, signal?: AbortSignal): Promise<IndexBoardData> {
   return (await apiClient.get<IndexBoardData>('/macro/indices', { params: { market }, signal })).data
 }
+
+export interface IpoItem {
+  market: string
+  company: string
+  symbol: string | null
+  board: string | null
+  stage: 'upcoming' | 'open' | 'closed' | 'priced' | 'listed' | 'filed' | null
+  opens: string | null
+  closes: string | null
+  lists: string | null
+  /** UK: the expected first trading day when only roughly known ("Early December 2026"). */
+  lists_text?: string | null
+  /** US: expected (upcoming) or actual (priced) pricing day. */
+  price_date: string | null
+  filed?: string | null
+  price: string | null
+  size: string | null
+  exchange: string | null
+  about?: string | null
+}
+
+export interface IpoList {
+  market: string
+  covered: boolean
+  items: IpoItem[]
+  error: string | null
+  note: string | null
+  markets: string[]
+}
+
+/** Upcoming, open and recent IPOs for one market (api/v1/endpoints/macro.py /macro/ipos). */
+export async function getIpos(market: string, signal?: AbortSignal): Promise<IpoList> {
+  return (await apiClient.get('/macro/ipos', { params: { market }, signal })).data
+}

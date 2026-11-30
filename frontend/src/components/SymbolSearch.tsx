@@ -26,6 +26,7 @@ export default function SymbolSearch({
   placeholder = 'Search any stock, ETF or fund',
   autoFocus,
   className,
+  inputClassName,
   detect,
   dropUp = false,
 }: {
@@ -39,6 +40,8 @@ export default function SymbolSearch({
   placeholder?: string
   autoFocus?: boolean
   className?: string
+  /** Extra classes for the text box itself (border, height). */
+  inputClassName?: string
   /** The page's picked market and a setter: called when a typed symbol belongs to another market. */
   detect?: { current: string; onDetect: (market: string) => void }
   /** Open the results above the box (e.g. a search bar at the bottom of a phone screen). */
@@ -138,7 +141,7 @@ export default function SymbolSearch({
         onKeyDown={onKeyDown}
         placeholder={placeholder}
         autoFocus={autoFocus}
-        className="ps-9"
+        className={cx('ps-9', inputClassName)}
         role="combobox"
         aria-expanded={showList}
         aria-controls={listId}

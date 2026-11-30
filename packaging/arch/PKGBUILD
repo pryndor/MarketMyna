@@ -1,0 +1,50 @@
+# Maintainer: pryndor <https://github.com/pryndor>
+#
+# AUR package "marketmyna-bin": the release AppImage, unpacked into /opt so it
+# needs no FUSE, with a `marketmyna` command and a menu entry. The AppImage
+# carries its own Python, so Arch's Python updates never break it.
+# Release steps: packaging/arch/README.md.
+
+pkgname=marketmyna-bin
+_pkgname=marketmyna
+pkgver=0.5.0
+pkgrel=1
+pkgdesc="Stock analysis, screening, portfolios and alerts with AI analysts (opens in your browser)"
+arch=('x86_64')
+url="https://github.com/pryndor/MarketMyna"
+license=('Apache-2.0')
+depends=('glibc' 'zlib' 'hicolor-icon-theme')
+optdepends=('xdg-utils: open the app in your browser on start')
+provides=("$_pkgname")
+conflicts=("$_pkgname")
+options=('!strip' '!debug')
+source=("MarketMyna-$pkgver-x86_64.AppImage::$url/releases/download/v$pkgver/MarketMyna-x86_64.AppImage"
+        "LICENSE-$pkgver::https://raw.githubusercontent.com/pryndor/MarketMyna/v$pkgver/LICENSE")
+noextract=("MarketMyna-$pkgver-x86_64.AppImage")
+sha256sums=('SKIP'
+            'SKIP')
+
+prepare() {
+  cd "$srcdir"
+  rm -rf squashfs-root
+  chmod +x "MarketMyna-$pkgver-x86_64.AppImage"
+  "./MarketMyna-$pkgver-x86_64.AppImage" --appimage-extract >/dev/null
+}
+
+package() {
+  cd "$srcdir"
+  install -d "$pkgdir/opt/$_pkgname"
+  cp -a squashfs-root/. "$pkgdir/opt/$_pkgname/"
+  chmod -R u+rwX,go+rX,go-w "$pkgdir/opt/$_pkgname"
+
+  install -Dm755 /dev/stdin "$pkgdir/usr/bin/$_pkgname" <<'EOF'
+#!/bin/sh
+# Settings -> Updates shows the AUR update steps for this copy.
+export MARKETMYNA_INSTALL=aur
+exec /opt/marketmyna/AppRun "$@"
+EOF
+
+  install -Dm644 squashfs-root/marketmyna.desktop "$pkgdir/usr/share/applications/$_pkgname.desktop"
+  install -Dm644 squashfs-root/marketmyna.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/$_pkgname.png"
+  install -Dm644 "LICENSE-$pkgver" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

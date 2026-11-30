@@ -19,8 +19,10 @@ REPLY = {
 
 @pytest.fixture
 def services(monkeypatch):
-    from marketmyna.services import fund_analytics, fund_cost, fund_holdings, fund_peers, fund_style
+    from marketmyna.services import fund_analytics, fund_cost, fund_holdings, fund_peers, fund_style, fund_ter
 
+    monkeypatch.setattr(fund_ter, "build", lambda code: {
+        "status": "ok", "ter": 0.31, "plan": "Direct", "direct": 0.31, "regular": 0.71, "as_of": "2026-11-22"})
     monkeypatch.setattr(fund_peers, "compare", lambda code: {
         "status": "ok", "name": "Acme Flexi Cap - Direct - Growth", "category": "Flexi Cap Fund", "plan": "Direct",
         "ranks": {"r3": {"rank": 16, "of": 36}, "volatility": {"rank": 1, "of": 44}}})
@@ -42,9 +44,24 @@ def test_facts_keep_what_loaded_and_skip_what_failed(services):
     f = fund_ai.facts("122639")
     assert f["name"] == "Acme Flexi Cap - Direct - Growth" and f["benchmark"] == "Nifty 500"
     assert f["rolling_returns_pct"][0]["beat_benchmark_pct_of_windows"] == 95.1
-    assert f["risk_last_3y"]["volatility_pct"] == 9.9 and f["rank_among_peers"]["volatility"] == {"rank": 1, "of": 44}
+    assert f["risk"]["volatility_pct"] == 9.9 and f["rank_among_peers"]["volatility"] == {"rank": 1, "of": 44}
     assert f["portfolio"]["top_holdings"] == ["HDFC Bank 7.8%"]
     assert "style" not in f and "direct_vs_regular" not in f
+    assert f["expense_ratio_pct_a_year"]["this_plan"] == 0.31
+
+
+def test_facts_spell_out_short_history_and_benchmark_side(services, monkeypatch):
+    from marketmyna.services import fund_analytics
+
+    monkeypatch.setattr(fund_analytics, "build", lambda code: {
+        "status": "ok", "category": "Large Cap Fund", "nav_from": "2026-02-06", "benchmark": {"name": "Nifty 100"},
+        "rolling": {"windows": []},
+        "risk": {"years": 3, "months": 9, "full": False, "from": "2026-02-06", "annual_return": 0.007,
+                 "bench_annual_return": 0.005, "volatility": 0.154, "max_drawdown": -0.138}})
+    f = fund_ai.facts("154155")
+    assert "9 months" in f["risk"]["period"] and "younger than 3 years" in f["risk"]["period"]
+    assert f["risk"]["return_vs_benchmark"] == "above" and f["risk"]["return_vs_benchmark_pct"] == 0.2
+    assert "Under 1 year" in f["history_note"]
 
 
 class _Backend:
@@ -79,10 +96,10 @@ def test_unusable_reply_is_none_and_not_cached(services, monkeypatch):
 
 
 def test_no_fund_data_raises_lookup(monkeypatch):
-    from marketmyna.services import fund_analytics, fund_cost, fund_holdings, fund_peers, fund_style
+    from marketmyna.services import fund_analytics, fund_cost, fund_holdings, fund_peers, fund_style, fund_ter
 
     for mod, name in ((fund_peers, "compare"), (fund_analytics, "build"), (fund_style, "build"),
-                      (fund_cost, "build"), (fund_holdings, "for_fund")):
+                      (fund_cost, "build"), (fund_holdings, "for_fund"), (fund_ter, "build")):
         monkeypatch.setattr(mod, name, lambda code: {"status": "error"})
     fund_ai._cache.clear()
     with pytest.raises(LookupError):

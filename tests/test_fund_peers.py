@@ -13,7 +13,12 @@ from marketmyna.services import fund_peers
 
 @pytest.fixture(autouse=True)
 def isolated_cache(tmp_path, monkeypatch):
+    from marketmyna.services import fund_ter
+
     monkeypatch.setattr(fund_peers, "_cache_dir", lambda: tmp_path)
+    monkeypatch.setattr(fund_ter, "table", lambda: {
+        fund_ter.norm("Alpha Flexi Cap Fund"): {"direct": 0.6, "regular": 1.4, "direct_base": 0.4, "regular_base": 1.1,
+                                                "as_of": "2026-10-01"}})
     fund_peers._mem.clear()
 
 
@@ -57,6 +62,11 @@ def test_compare_ranks_and_similarity():
     assert me["volatility"] == pytest.approx(12, abs=2) and me["drawdown"] < 0
     assert out["ranks"]["volatility"]["rank"] <= 2  # one of the two steadiest
     assert out["closest"][0]["code"] == "7" and out["closest"][0]["similarity"] > 0.99
+    # Compact-table fields: fee by scheme name, 6-month return, weekly trend from 100, swings in quartiles.
+    assert me["ter"] == 0.6 and next(r for r in out["rows"] if r["code"] == "2")["ter"] is None
+    assert me["m6"] is not None and me["spark"][0] == 100 and 250 <= len(me["spark"]) <= 262
+    assert me["swings"] == out["ranks"]["volatility"]["quartile"]
+    assert next(r for r in out["rows"] if r["code"] == "2")["swings"] == 4  # the wildest of the four
 
 
 def test_young_fund_has_no_long_returns():
@@ -64,6 +74,25 @@ def test_young_fund_has_no_long_returns():
     out = fund_peers.compare("1", rows=ROWS[:3], fetch=lambda code: young.get(code), holdings=lambda code: {"status": "missing"})
     me = next(r for r in out["rows"] if r["is_self"])
     assert me["r1"] is not None and me["r3"] is None and me["r5"] is None
+
+
+def test_young_fund_risk_ranked_over_its_own_months():
+    # Peers were wild years ago but calm lately; the young fund is a bit less calm.
+    days = pd.bdate_range(end="2026-10-08", periods=252 * 4)
+    rng = np.random.default_rng(5)
+
+    def peer(seed):
+        r = np.random.default_rng(seed)
+        old = r.normal(0, 0.03, len(days) - 200)
+        recent = r.normal(0, 0.006, 200)
+        return pd.Series(100 * np.exp(np.cumsum(np.r_[old, recent])), index=days)
+
+    young = pd.Series(100 * np.exp(np.cumsum(rng.normal(0, 0.009, 200))), index=days[-200:])
+    navs = {"1": young, "2": peer(2), "3": peer(3), "7": peer(7)}
+    out = fund_peers.compare("1", rows=ROWS, fetch=lambda code: navs.get(code), holdings=lambda code: {"status": "missing"})
+    assert out["risk_rank_from"] == str(days[-200].date())
+    # Over the same months it swings most; against their 3 years it would have looked steadiest.
+    assert out["ranks"]["volatility"]["rank"] == 4
 
 
 def test_overlap_when_both_portfolios_loaded():

@@ -31,6 +31,9 @@ logger = logging.getLogger(__name__)
 UNIVERSE = 200
 CACHE_SECONDS = 3600
 VOL_INDEX = {"india": ("^INDIAVIX", "India VIX"), "us": ("^VIX", "VIX")}
+# The markets under "All markets" have no volatility index in the feed: their
+# mood is read from the other gauges.
+MOOD_MARKETS = ("india", "us", "hong_kong", "china_a", "canada", "uk", "australia", "singapore", "israel")
 
 Fetch = Callable[[list[str]], dict[str, pd.Series]]
 
@@ -115,10 +118,10 @@ def build(market: str, fetch: Fetch = _closes, rows: Optional[list[dict]] = None
     {price, day} moves today's close of each stock, the index and the VIX, so
     every reading follows the session. A year of closes is cached either way."""
     from .analysis_run import MARKET_INDICES, yahoo_symbol
-    from .live_market import extend_all
+    from .live_market import extend_all, listing_units
 
-    if market not in ("india", "us", "hong_kong", "china_a"):
-        raise ValueError("Market mood covers India, US, Hong Kong and China A shares")
+    if market not in MOOD_MARKETS:
+        raise ValueError("Market mood covers India, US, Hong Kong, China A and the markets under All markets")
     if use_cache and not live:
         with _lock:
             hit = _cache.get(market)
@@ -145,6 +148,7 @@ def build(market: str, fetch: Fetch = _closes, rows: Optional[list[dict]] = None
         if use_cache and closes:
             with _lock:
                 _closes_cache[market] = (time.time(), closes, set(wanted))
+    closes = listing_units(market, closes, {t: r.get("price") for t, r in tick.items()})
     if live:
         closes = extend_all(closes, live)
     series = {t: closes[t] for t in tick if t in closes}

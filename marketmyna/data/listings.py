@@ -347,6 +347,7 @@ def fetch_india_mutual_funds() -> list[dict]:
                 price=_float(nav),
                 currency="INR",
                 amc=amc,
+                scheme=name if len(parts) >= 8 else None,  # without plan / option: fee lookup key
                 fund_group=group,
                 plan="Direct" if "direct" in (plan or "").lower() else "Regular",
                 option=option or None,
@@ -913,6 +914,9 @@ WORLD_MARKETS: dict[str, tuple[str, str, tuple[str, ...], dict[str, float]]] = {
 # The currency shown once minor units are scaled up.
 MAJOR_CURRENCY = {"GBp": "GBP", "ILA": "ILS"}
 _DEPOSITARY = re.compile(r"\b(CDR|SDR|CDI)\b")
+# Toronto preferred share lines (TD-PFI.TO, ENB-PFA.TO): the feed's share
+# count is the common stock's, so their market cap would be the company's.
+_PREFERRED = re.compile(r"-P[A-Z0-9]{0,3}\.TO$")
 SCREEN_PAGE = 250
 SCREEN_MAX_PAGES = 30
 
@@ -932,6 +936,9 @@ def world_row(q: dict, market: str) -> Optional[dict]:
     dr = _DEPOSITARY.search(q.get("shortName") or "")
     if dr:
         name = f"{name} ({dr.group(1)})"
+    preferred = bool(_PREFERRED.search(symbol))
+    if preferred:
+        name = f"{name} (preferred)"
     div = divisors.get(currency, 1.0)
 
     def px(key):
@@ -949,7 +956,7 @@ def world_row(q: dict, market: str) -> Optional[dict]:
         change=px("regularMarketChange"),
         change_percent=_float(q.get("regularMarketChangePercent")),
         volume=_float(q.get("regularMarketVolume")),
-        market_cap=price * shares if shares and not dr else None,
+        market_cap=price * shares if shares and not dr and not preferred else None,
         high_52w=px("fiftyTwoWeekHigh"),
         low_52w=px("fiftyTwoWeekLow"),
         currency=MAJOR_CURRENCY.get(currency, currency),

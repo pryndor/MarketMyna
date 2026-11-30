@@ -1,0 +1,15 @@
+#!/bin/sh
+# MarketMyna AppImage entry point: the bundled Python runs the `marketmyna`
+# command. Arguments pass through (--port 9000, --no-browser, --version, ...).
+# Settings -> Updates reads MARKETMYNA_INSTALL to show how to update this copy;
+# the Arch package sets it to "aur" before calling us.
+HERE="$(dirname "$(readlink -f "$0")")"
+PY="$(ls -d "$HERE"/opt/python3.* | head -n1)"
+export MARKETMYNA_INSTALL="${MARKETMYNA_INSTALL:-appimage}"
+export PYTHONNOUSERSITE=1
+# The bundled Python's own CA bundle, for the standard library's ssl module.
+if [ -z "$SSL_CERT_FILE" ] && [ -f "$HERE/opt/_internal/certs.pem" ]; then
+  export SSL_CERT_FILE="$HERE/opt/_internal/certs.pem"
+fi
+unset PYTHONHOME PYTHONPATH
+exec "$PY/bin/$(basename "$PY")" -s -m marketmyna.launcher "$@"

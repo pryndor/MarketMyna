@@ -9,6 +9,13 @@ export type ShariahStatus = 'ethical' | 'interest' | 'mixed' | 'excluded' | 'unk
 /** Historically best SIP day label (src/services/sip_days.py). */
 export type SipEdge = 'consistent' | 'no_edge' | 'short' | 'negligible'
 
+/** Warning flags on a listing row (marketmyna/services/risk_flags.py). Facts, not advice. */
+export interface RiskFlags {
+  level: 'low' | 'medium' | 'high' | null
+  points: number
+  flags: { id: string; label: string; points: number }[]
+}
+
 export interface Listing {
   symbol: string
   name: string
@@ -32,6 +39,7 @@ export interface Listing {
   category_inferred?: boolean
   shariah?: ShariahStatus
   shariah_reason?: string
+  risk?: RiskFlags
   // Funds and ETFs: historically best SIP day over the longest window
   sip_day?: number
   sip_edge?: SipEdge
@@ -373,6 +381,8 @@ export interface FundPeerRow {
   is_self: boolean
   nav: number | null
   since: string | null
+  /** 6-month return, % (not annualised) */
+  m6?: number | null
   r1: number | null
   r3: number | null
   r5: number | null
@@ -383,6 +393,12 @@ export interface FundPeerRow {
   similarity: number | null
   /** % of the portfolio held in common (both portfolio files loaded). */
   overlap: number | null
+  /** weekly NAV, last 5 years, scaled to 100 at the start */
+  spark?: number[]
+  /** this plan's total expense ratio, % a year */
+  ter?: number | null
+  /** volatility quartile in the category, 1 = calmest */
+  swings?: 1 | 2 | 3 | 4 | null
 }
 
 export interface FundPeers {
@@ -396,12 +412,34 @@ export interface FundPeers {
   ranks: Partial<Record<'r1' | 'r3' | 'r5' | 'volatility' | 'drawdown' | 'sharpe', FundRank | null>>
   rows: FundPeerRow[]
   closest: Array<{ code: string; name: string; similarity: number }>
+  /** set when the fund is under 3 years old: volatility / drawdown ranks use every fund's NAVs from this date */
+  risk_rank_from?: string | null
   risk_free: number
   note: string
 }
 
-export async function getFundPeers(code: string, signal?: AbortSignal): Promise<FundPeers> {
-  return (await apiClient.get<FundPeers>(`/listings/mf/${encodeURIComponent(code)}/peers`, { signal, timeout: 120000 })).data
+// The fund header (risk tile) and the Competitors section both want this; one request serves both.
+const peersCache = new Map<string, { at: number; promise: Promise<FundPeers> }>()
+
+export function getFundPeers(code: string, signal?: AbortSignal): Promise<FundPeers> {
+  const hit = peersCache.get(code)
+  if (hit && Date.now() - hit.at < 10 * 60_000) return withAbort(hit.promise, signal)
+  const promise = apiClient
+    .get<FundPeers>(`/listings/mf/${encodeURIComponent(code)}/peers`, { timeout: 120000 })
+    .then((r) => r.data)
+  promise.catch(() => peersCache.delete(code))
+  peersCache.set(code, { at: Date.now(), promise })
+  return withAbort(promise, signal)
+}
+
+/** A shared request the caller can stop waiting for without cancelling it for others. */
+function withAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise
+  return new Promise<T>((resolve, reject) => {
+    if (signal.aborted) return reject(new DOMException('Aborted', 'AbortError'))
+    signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+    promise.then(resolve, reject)
+  })
 }
 
 export async function getFundHoldings(code: string, signal?: AbortSignal): Promise<FundHoldings> {
@@ -552,6 +590,9 @@ export interface RollingWindow {
 
 export interface FundRisk {
   years: number
+  /** real length measured; less than years*12 for a younger fund */
+  months?: number
+  full?: boolean
   from: string
   risk_free: number
   /** fractions (0.12 = 12%) */
@@ -645,6 +686,32 @@ export interface FundCost {
 
 export async function getFundCost(code: string, signal?: AbortSignal): Promise<FundCost> {
   return (await apiClient.get<FundCost>(`/listings/mf/${encodeURIComponent(code)}/cost`, { signal, timeout: 90_000 })).data
+}
+
+export interface FundExpense {
+  status: 'ok' | 'missing' | 'unknown'
+  note?: string
+  /** % a year; ter is this scheme's own plan */
+  ter?: number | null
+  base?: number | null
+  direct?: number | null
+  regular?: number | null
+  plan?: 'Direct' | 'Regular'
+  as_of?: string
+}
+
+export async function getFundExpense(code: string, signal?: AbortSignal): Promise<FundExpense> {
+  return (await apiClient.get<FundExpense>(`/listings/mf/${encodeURIComponent(code)}/expense`, { signal, timeout: 70_000 })).data
+}
+
+export interface FundScorecard {
+  status: 'ok' | 'missing'
+  note?: string
+  lines: Array<{ key: string; label: string; text: string; tone: 'up' | 'warn' | 'neutral' }>
+}
+
+export async function getFundScorecard(code: string, signal?: AbortSignal): Promise<FundScorecard> {
+  return (await apiClient.get<FundScorecard>(`/listings/mf/${encodeURIComponent(code)}/scorecard`, { signal, timeout: 110_000 })).data
 }
 
 export interface FundStyle {

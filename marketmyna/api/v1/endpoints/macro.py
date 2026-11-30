@@ -71,8 +71,10 @@ def market_mood(market: str = "india") -> dict:
             return {**crypto_mood.build(live_market.merge(get_store().rows("crypto"), live["quotes"])), "live": live["status"]}
 
         return live_market.memo(("mood", market), run_crypto)
-    if market not in ("india", "us", "hong_kong", "china_a"):
-        raise HTTPException(status_code=400, detail="Market mood covers India, US, Hong Kong, China A and crypto")
+    from marketmyna.services.market_mood import MOOD_MARKETS
+
+    if market not in MOOD_MARKETS:
+        raise HTTPException(status_code=400, detail="Market mood not available for this market")
     def run() -> dict:
         live = live_market.market(market)
         rows = live_market.merge(get_store().rows(market), live["quotes"])
@@ -107,6 +109,18 @@ def crude_sensitivity(market: str = "india") -> dict:
     from marketmyna.services.crude_sensitivity import build
 
     return build(market=market.lower())
+
+
+@router.get("/macro/ipos")
+def ipo_list(market: str = "india") -> dict:
+    """Upcoming, open and recent IPOs for one market (marketmyna/services/ipo_calendar.py)."""
+    from marketmyna.services import ipo_calendar
+    from marketmyna.utils.deadline import call_with_deadline
+
+    try:
+        return call_with_deadline(ipo_calendar.build, 60, market.lower())
+    except TimeoutError as exc:
+        raise HTTPException(status_code=504, detail=str(exc))
 
 
 @router.get("/macro/rates")

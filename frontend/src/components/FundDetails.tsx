@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { getFundHistory, searchListings, type Listing, type NavPoint } from '../api/listings'
+import { getFundExpense, getFundHistory, getFundPeers, searchListings, type FundExpense, type FundRank, type Listing, type NavPoint } from '../api/listings'
 import { cx } from '../lib/cx'
 import { ETHICAL_BADGE, ETHICAL_LABEL } from '../lib/ethical'
 import { errorMessage, num, pct, price } from '../lib/format'
@@ -12,6 +12,7 @@ import FundHoldings from './FundHoldings'
 import FundOverlap from './FundOverlap'
 import FundStyle from './FundStyle'
 import FundPeers from './FundPeers'
+import FundScorecard from './FundScorecard'
 import SipPlanner from './SipPlanner'
 
 const RANGES = [
@@ -42,6 +43,18 @@ export async function findFund(code: string): Promise<Listing | null> {
   return rows.find((r) => r.symbol === code) ?? null
 }
 
+/** Volatility quartile in the category, in words (quartile 1 = least volatile). */
+const SWINGS: Record<number, string> = { 1: 'Low', 2: 'Below average', 3: 'Above average', 4: 'High' }
+
+/** Under the expense ratio: the other plan's fee, so the Direct / Regular gap is plain. */
+function expenseNote(e: FundExpense | null): string | undefined {
+  if (!e) return undefined
+  if (e.ter == null) return 'Not published'
+  const other = e.plan === 'Direct' ? e.regular : e.direct
+  const otherName = e.plan === 'Direct' ? 'Regular' : 'Direct'
+  return other != null ? `a year · ${otherName} ${num(other, 2)}%` : 'a year'
+}
+
 /** Everything about one fund: returns, NAV chart, what it holds, how it
  * compares with its competitors, and SIP planning. Used by the side panel
  * and by the Analyze page. */
@@ -60,6 +73,27 @@ export function FundDetails({ fund, onOpenFund }: { fund: Listing; onOpenFund?: 
     return () => {
       cancelled = true
     }
+  }, [fund.symbol])
+
+  const [expense, setExpense] = useState<FundExpense | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    setExpense(null)
+    getFundExpense(fund.symbol, controller.signal)
+      .then(setExpense)
+      .catch(() => !controller.signal.aborted && setExpense({ status: 'missing' }))
+    return () => controller.abort()
+  }, [fund.symbol])
+
+  // Risk tile: the fund's own price swings ranked in its category (our measure, not the SEBI riskometer).
+  const [swings, setSwings] = useState<FundRank | null | undefined>(undefined)
+  useEffect(() => {
+    const controller = new AbortController()
+    setSwings(undefined)
+    getFundPeers(fund.symbol, controller.signal)
+      .then((p) => setSwings(p.status === 'ok' ? (p.ranks.volatility ?? null) : null))
+      .catch(() => !controller.signal.aborted && setSwings(null))
+    return () => controller.abort()
   }, [fund.symbol])
 
   const all = useMemo(() => (history ?? []).map((p) => ({ t: new Date(p.date).getTime(), nav: p.nav })), [history])
@@ -91,11 +125,22 @@ export function FundDetails({ fund, onOpenFund }: { fund: Listing; onOpenFund?: 
                 · {fund.shariah_reason}
               </div>
             )}
-            <div className="grid grid-cols-2 gap-5 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-5">
               <Stat label="NAV" value={price(fund.price, fund.currency)} sub={fund.nav_date ? `as of ${fund.nav_date}` : undefined} />
               <Stat label="Plan" value={fund.plan ?? '—'} sub={fund.option ?? undefined} />
+              <Stat
+                label="Expense ratio"
+                value={expense === null ? <Skeleton className="h-6 w-16" /> : expense.ter != null ? `${num(expense.ter, 2)}%` : '—'}
+                sub={expenseNote(expense)}
+              />
+              <Stat
+                label="Price swings"
+                value={swings === undefined ? <Skeleton className="h-6 w-24" /> : swings ? SWINGS[swings.quartile] : '—'}
+                sub={swings ? `#${swings.rank} of ${swings.of} in category (1 = calmest)` : swings === null ? 'Not enough history' : undefined}
+              />
               <Stat label="Scheme code" value={<span className="font-mono">{fund.symbol}</span>} sub={fund.isin ?? undefined} />
             </div>
+            <FundScorecard code={fund.symbol} />
           </div>
 
           <div id="fund-returns" data-section="Returns & NAV" className="scroll-mt-6 space-y-6">

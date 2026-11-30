@@ -138,6 +138,16 @@ def test_apply_refuses_zip_install(app_client, monkeypatch):
     assert app_client().post("/api/v1/system/updates/apply").status_code == 400
 
 
+def test_appimage_and_aur_installs_are_named_and_updated_by_hand(app_client, monkeypatch):
+    for kind in ("appimage", "aur"):
+        monkeypatch.setenv("MARKETMYNA_INSTALL", kind)
+        assert updates.install_kind() == kind and updates.UPDATE_STEPS[kind]
+        resp = app_client().post("/api/v1/system/updates/apply")
+        assert resp.status_code == 400 and updates.UPDATE_STEPS[kind][0] in resp.text
+    monkeypatch.setenv("MARKETMYNA_INSTALL", "something-else")
+    assert updates.install_kind() in ("source", "zip", "package")
+
+
 def test_apply_when_up_to_date_does_nothing(app_client, monkeypatch):
     monkeypatch.setattr(updates, "install_kind", lambda: "package")
     monkeypatch.setattr(updates.httpx, "get", lambda *a, **k: _Response({"tag_name": f"v{__version__}"}))

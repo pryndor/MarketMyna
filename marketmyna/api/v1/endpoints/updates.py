@@ -11,7 +11,8 @@ is waiting without anyone pressing a button.
 Updating ("Update now"): a git checkout fetches main and moves to it (a
 backup branch keeps the old commit; local edits stop it), a pipx / pip install
 upgrades the package; both then install the requirements and restart the
-app. A release zip is updated by hand (download the new zip).
+app. A release zip, the AppImage and the Arch (AUR) package are updated by
+hand: the new zip / AppImage from the releases page, or the AUR helper.
 """
 
 from __future__ import annotations
@@ -71,7 +72,12 @@ def is_newer(latest: str, current: str) -> bool:
 
 
 def install_kind() -> str:
-    """'source': a git checkout; 'zip': a release zip run with start.py; 'package': pipx / pip."""
+    """'source': a git checkout; 'zip': a release zip run with start.py; 'package': pipx / pip;
+    'appimage': the Linux AppImage; 'aur': the Arch Linux package. The AppImage and the
+    Arch package's launcher say so in MARKETMYNA_INSTALL (their files are read-only)."""
+    packed = os.environ.get("MARKETMYNA_INSTALL", "").strip().lower()
+    if packed in ("appimage", "aur"):
+        return packed
     if not (ROOT / "start.py").exists():
         return "package"
     return "source" if (ROOT / ".git").exists() else "zip"
@@ -81,6 +87,8 @@ UPDATE_STEPS = {
     "source": ["git pull", "pip install -r requirements-web.txt", "python start.py --rebuild"],
     "zip": ["Download the new zip from the releases page, unpack it, then run: pip install -r requirements-web.txt && python start.py"],
     "package": ["pipx upgrade marketmyna"],
+    "appimage": ["Download the new MarketMyna-x86_64.AppImage from the releases page and replace the old file"],
+    "aur": ["yay -Syu marketmyna-bin   (or your AUR helper / git pull && makepkg -si in the package folder)"],
 }
 
 
@@ -371,8 +379,8 @@ def put_settings(body: UpdateSettingsIn) -> dict:
 @router.post("/apply")
 def apply_update() -> dict:
     kind = install_kind()
-    if kind == "zip":
-        raise HTTPException(status_code=400, detail="A release-zip copy is updated by downloading the new zip from the releases page.")
+    if kind not in ("source", "package"):
+        raise HTTPException(status_code=400, detail=UPDATE_STEPS[kind][0])
     if not _apply_lock.acquire(blocking=False):
         raise HTTPException(status_code=409, detail="An update is already running.")
     logs: list[str] = []

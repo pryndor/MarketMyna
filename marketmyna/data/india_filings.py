@@ -107,6 +107,8 @@ def filings(symbol: str) -> list[dict]:
         except Exception as exc:
             errors.append(exc)
     if not out:
+        if not errors:  # the exchange answered: this listing (ETF, REIT, InvIT) files no company results
+            raise ValueError(f"No results filings for {symbol}")
         raise RuntimeError(f"No NSE results filings for {symbol}: {errors[:1]}")
     rows = sorted(out.values(), key=lambda r: r["end"], reverse=True)
     with _lock:

@@ -87,6 +87,46 @@ CHINA_GROUPS = [
      [("600309", "Wanhua Chemical"), ("002493", "Rongsheng Petrochem"), ("600346", "Hengli Petrochem")]),
 ]
 
+# Markets under "All markets": the app's symbols are already the feed's tickers.
+CANADA_GROUPS = [
+    ("Oil sands & producers", "Sell the crude they pump: higher prices lift revenue",
+     [("CNQ.TO", "Canadian Natural"), ("SU.TO", "Suncor"), ("CVE.TO", "Cenovus"), ("IMO.TO", "Imperial Oil"),
+      ("TOU.TO", "Tourmaline")]),
+    ("Pipelines", "Paid mostly by volume under long contracts: less tied to the crude price",
+     [("ENB.TO", "Enbridge"), ("TRP.TO", "TC Energy"), ("PPL.TO", "Pembina")]),
+    ("Airlines", "Jet fuel is one of the largest costs", [("AC.TO", "Air Canada")]),
+    ("Railways", "Diesel costs, partly passed on; they also haul crude and fuel",
+     [("CNR.TO", "CN Rail"), ("CP.TO", "CPKC")]),
+]
+UK_GROUPS = [
+    ("Oil majors", "Pump, refine and sell: revenue rides the crude price",
+     [("SHEL.L", "Shell"), ("BP.L", "BP")]),
+    ("Producers", "Sell the oil and gas they pump", [("HBR.L", "Harbour Energy"), ("ENOG.L", "Energean")]),
+    ("Airlines", "Jet fuel is one of the two biggest costs",
+     [("IAG.L", "IAG"), ("EZJ.L", "easyJet"), ("JET2.L", "Jet2")]),
+    ("Gas supply", "Buys and sells gas whose price often moves with oil", [("CNA.L", "Centrica")]),
+]
+AUSTRALIA_GROUPS = [
+    ("Oil & gas producers", "LNG contracts are often priced off crude",
+     [("WDS.AX", "Woodside"), ("STO.AX", "Santos"), ("BPT.AX", "Beach Energy")]),
+    ("Refining & fuel retail", "Margins track the spread between crude and fuel",
+     [("ALD.AX", "Ampol"), ("VEA.AX", "Viva Energy")]),
+    ("Airlines", "Jet fuel is one of the largest costs", [("QAN.AX", "Qantas")]),
+]
+SINGAPORE_GROUPS = [
+    ("Airlines & airport services", "Jet fuel is one of the largest costs",
+     [("C6L.SI", "Singapore Airlines"), ("S58.SI", "SATS")]),
+    ("Offshore & shipbuilding", "Orders for rigs and vessels follow energy spending",
+     [("5E2.SI", "Seatrium"), ("BS6.SI", "Yangzijiang Shipbuilding")]),
+    ("Energy & utilities", "Power from gas priced partly off oil", [("U96.SI", "Sembcorp")]),
+]
+ISRAEL_GROUPS = [
+    ("Refining", "Margins track the spread between crude and fuel", [("ORL.TA", "Oil Refineries (Bazan)")]),
+    ("Gas & exploration", "Gas sold under contracts partly linked to oil",
+     [("NWMD.TA", "NewMed Energy"), ("DLEKG.TA", "Delek Group")]),
+    ("Airlines", "Jet fuel is one of the largest costs", [("ELAL.TA", "El Al")]),
+]
+
 # market -> index, crude contract, FX to local (None = priced in USD), labels.
 # Group symbols are the app's own (00857, 601857); yahoo_symbol maps them.
 MARKETS = {
@@ -98,7 +138,20 @@ MARKETS = {
                   "currency": "HK$", "groups": HK_GROUPS},
     "china_a": {"index": "000001.SS", "index_name": "Shanghai Composite", "crude": BRENT, "crude_name": "Brent", "fx": "CNY=X",
                 "currency": "¥", "groups": CHINA_GROUPS},
+    "canada": {"index": "^GSPTSE", "index_name": "S&P/TSX Composite", "crude": "CL=F", "crude_name": "WTI",
+               "fx": "CAD=X", "currency": "C$", "groups": CANADA_GROUPS},
+    "uk": {"index": "^FTSE", "index_name": "FTSE 100", "crude": BRENT, "crude_name": "Brent", "fx": "GBP=X",
+           "currency": "£", "groups": UK_GROUPS},
+    "australia": {"index": "^AXJO", "index_name": "S&P/ASX 200", "crude": BRENT, "crude_name": "Brent", "fx": "AUD=X",
+                  "currency": "A$", "groups": AUSTRALIA_GROUPS},
+    "singapore": {"index": "^STI", "index_name": "Straits Times", "crude": BRENT, "crude_name": "Brent", "fx": "SGD=X",
+                  "currency": "S$", "groups": SINGAPORE_GROUPS},
+    "israel": {"index": "TA35.TA", "index_name": "TA-35", "crude": BRENT, "crude_name": "Brent", "fx": "ILS=X",
+               "currency": "₪", "groups": ISRAEL_GROUPS},
 }
+LOCAL = {"india": " in rupees", "hong_kong": " in HK dollars", "china_a": " in yuan", "canada": " in Canadian dollars",
+         "uk": " in pounds", "australia": " in Australian dollars", "singapore": " in Singapore dollars",
+         "israel": " in shekels"}
 
 Fetch = Callable[[list[str]], dict[str, pd.Series]]
 
@@ -218,7 +271,7 @@ def build(fetch: Fetch = _yahoo, use_cache: bool = True, market: str = "india") 
             groups.append({"name": name, "why": why,
                            "avg_beta_crude": float(np.mean([r["beta_crude"] for r in rows])),
                            "stocks": rows})
-    local = "" if not fx else {"india": " in rupees", "hong_kong": " in HK dollars", "china_a": " in yuan"}[market]
+    local = "" if not fx else LOCAL.get(market, "")
     crude_label = f"{cfg['crude_name']}{local}"
     out = {
         "market": market,

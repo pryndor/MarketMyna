@@ -101,6 +101,7 @@ MAX_RULES = 12
 # Ratios the feed works out from statements in the reporting currency against
 # a price in the listing currency (TSM: TWD accounts, USD shares), so they are
 # wrong by the exchange rate whenever the two differ.
+MINOR_QUOTE = {"GBp": "GBP", "GBX": "GBP", "ILA": "ILS", "ZAc": "ZAR"}
 MIXED_CURRENCY = ("pb", "ps", "ev_ebitda", "ev_revenue", "fcf_yield")
 
 SECTOR_MIN_PEERS = 5  # profitable companies a sector needs before its median means anything
@@ -145,6 +146,10 @@ def metrics(info: dict) -> dict:
     price, hi, lo = (_f(info.get(k)) for k in ("currentPrice", "fiftyTwoWeekHigh", "fiftyTwoWeekLow"))
     out["from_high"] = (price / hi - 1) * 100 if price and hi else None
     out["from_low"] = (price / lo - 1) * 100 if price and lo else None
+    if info.get("currency") in MINOR_QUOTE and out.get("pe") is not None and 0 < out["pe"] < 1.5:
+        # The feed sometimes gives a pence / agorot EPS against a pounds /
+        # shekels price (P/E 0.34 for a P/E of 34): read it in the major unit.
+        out["pe"] = out["pe"] * 100 if 1.5 <= out["pe"] * 100 <= 300 else None
     pe, cap, fcf = out["pe"], _f(info.get("marketCap")), _f(info.get("freeCashflow"))
     out["earnings_yield"] = 100 / pe if pe and pe > 0 else None
     out["fcf_yield"] = fcf / cap * 100 if fcf is not None and cap else None
@@ -153,7 +158,9 @@ def metrics(info: dict) -> dict:
     target = _f(info.get("targetMeanPrice"))
     out["target_upside"] = (target / price - 1) * 100 if target and price else None
     books, quote = info.get("financialCurrency"), info.get("currency")
-    if books and quote and books != quote:
+    # A price in pence / agorot is the same currency as accounts in pounds /
+    # shekels: the feed's ratios already use the major unit.
+    if books and quote and books != MINOR_QUOTE.get(quote, quote):
         for field in MIXED_CURRENCY:
             out[field] = None
     return out

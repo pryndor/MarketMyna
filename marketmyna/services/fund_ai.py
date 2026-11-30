@@ -39,10 +39,10 @@ def _pct(x, nd=1):
 def facts(code: str) -> dict:
     """The fund's numbers, trimmed to what an explanation needs. Each part is
     optional: a source that fails just leaves its section out."""
-    from . import fund_analytics, fund_cost, fund_holdings, fund_peers, fund_style
+    from . import fund_analytics, fund_cost, fund_holdings, fund_peers, fund_style, fund_ter
 
     parts = {"analytics": fund_analytics.build, "peers": fund_peers.compare, "style": fund_style.build,
-             "cost": fund_cost.build, "holdings": fund_holdings.for_fund}
+             "cost": fund_cost.build, "holdings": fund_holdings.for_fund, "ter": fund_ter.build}
 
     def run(fn):
         try:
@@ -63,9 +63,15 @@ def facts(code: str) -> dict:
             k: {"rank": v["rank"], "of": v["of"]} for k, v in (peers.get("ranks") or {}).items() if v and v.get("rank")
         }
         out["rank_notes"] = "r1/r3/r5 = 1/3/5-year return; volatility and drawdown rank 1 = least risky"
+        if peers.get("risk_rank_from"):
+            out["rank_notes"] += (f"; this fund is young, so volatility and drawdown ranks compare all funds "
+                                  f"from {peers['risk_rank_from']} only")
     if a:
         out.setdefault("category", a.get("category"))
         out["nav_history_from"] = a.get("nav_from")
+        if not (a.get("rolling") or {}).get("windows"):
+            out["history_note"] = ("Under 1 year of NAV history: no 1/3/5-year returns or rolling returns exist yet. "
+                                   "Do not describe any multi-year record.")
         out["benchmark"] = (a.get("benchmark") or {}).get("name")
         out["rolling_returns_pct"] = [
             {"years": w["years"], "median": _r(w.get("median")), "benchmark_median": _r(w.get("bench_median")),
@@ -75,8 +81,16 @@ def facts(code: str) -> dict:
         ]
         r = a.get("risk") or {}
         if r:
-            out[f"risk_last_{r.get('years', 3)}y"] = {
-                "annual_return_pct": _pct(r.get("annual_return")), "benchmark_return_pct": _pct(r.get("bench_annual_return")),
+            months = r.get("months")
+            young = r.get("full") is False
+            fr, br = _pct(r.get("annual_return")), _pct(r.get("bench_annual_return"))
+            gap = round(fr - br, 1) if fr is not None and br is not None else None
+            out["risk"] = {
+                "period": (f"{months} months since {r.get('from')} (the fund's whole life; it is younger than "
+                           f"{r.get('years', 3)} years)") if young else f"last {r.get('years', 3)} years since {r.get('from')}",
+                "annual_return_pct": fr, "benchmark_return_pct": br,
+                "return_vs_benchmark_pct": gap,
+                "return_vs_benchmark": None if gap is None else ("above" if gap > 0 else "below" if gap < 0 else "level"),
                 "volatility_pct": _pct(r.get("volatility")), "benchmark_volatility_pct": _pct(r.get("bench_volatility")),
                 "max_drawdown_pct": _pct(r.get("max_drawdown")), "benchmark_max_drawdown_pct": _pct(r.get("bench_max_drawdown")),
                 "sharpe": _r(r.get("sharpe"), 2), "sortino": _r(r.get("sortino"), 2), "beta": _r(r.get("beta"), 2),
@@ -109,7 +123,22 @@ def facts(code: str) -> dict:
             out["direct_vs_regular"] = {"years": p.get("years"), "direct_return_pct": _r(p.get("direct")),
                                         "regular_return_pct": _r(p.get("regular")), "yearly_gap_pct": _r(p.get("gap"), 2)}
         out["tax"] = (cost.get("tax") or {}).get("text")
+    ter = got["ter"]
+    if ter:
+        out["expense_ratio_pct_a_year"] = {"this_plan": ter.get("ter"), "plan": ter.get("plan"),
+                                           "direct": ter.get("direct"), "regular": ter.get("regular"),
+                                           "as_of": ter.get("as_of")}
     return out
+
+
+# Rules both prompts share: models misread signs and stretch short histories.
+_RULES = (
+    " Rules: say 'above' or 'below' the benchmark exactly as return_vs_benchmark states; never call a higher "
+    "return underperformance. Name the period exactly as risk.period gives it; never say 'three years' for a "
+    "shorter history. Use history_note when present. A rank is out of the number given; do not contradict "
+    "yourself (e.g. a good drawdown rank is not 'among the worst drawdowns'). If a figure is missing, say it "
+    "is not available rather than guessing."
+)
 
 
 def _system() -> str:
@@ -122,7 +151,7 @@ def _system() -> str:
         "returns over rolling periods against its benchmark, risk, where it ranks among competitors, what it holds "
         "and what it costs. Describe observations only. Never recommend investing, buying, holding, switching or "
         "selling, give no view on whether it is a good choice, and do not call it attractive, cheap, expensive, "
-        "undervalued or overvalued. Reply with ONLY a JSON object: " + shape
+        "undervalued or overvalued. Reply with ONLY a JSON object: " + shape + _RULES
     )
 
 

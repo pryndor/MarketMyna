@@ -79,6 +79,22 @@ FRONTEND_DIST = next((d for d in (_PACKAGE.parent / "frontend" / "dist", _PACKAG
                       if (d / "index.html").is_file()), _PACKAGE / "web")
 
 
+def _raise_open_file_limit(want: int = 65536) -> None:
+    """Lift the soft open-file limit (Docker's default is 1024) toward the hard one.
+    The data library keeps a SQLite cache connection open per worker thread, so
+    200 threads hold ~300 files before any request; a burst of stock pages then
+    ran out of file handles and outside calls failed (DNS, TLS, "out of memory")."""
+    try:
+        import resource
+
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        target = want if hard == resource.RLIM_INFINITY else min(want, hard)
+        if soft < target:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (target, hard))
+    except (ImportError, ValueError, OSError):  # Windows dev box, or not allowed
+        pass
+
+
 @asynccontextmanager
 async def app_lifespan(app: FastAPI):
     config = get_config_dep()
@@ -86,6 +102,7 @@ async def app_lifespan(app: FastAPI):
         # One-time upgrade: re-save so older plain-text keys are encrypted on disk.
         config.save()
 
+    _raise_open_file_limit()
     scheduler = RuntimeSchedulerService(config)
     scheduler.start()
     app.state.scheduler = scheduler
@@ -111,6 +128,9 @@ async def app_lifespan(app: FastAPI):
         from marketmyna.services.fund_rotation import warm
 
         warm()
+        from marketmyna.services import fund_ter
+
+        fund_ter.table()  # AMFI's fee file takes ~30 s to fetch and read
 
     threading.Thread(target=_warm_funds, name="fund-rotation-warmup", daemon=True).start()
 

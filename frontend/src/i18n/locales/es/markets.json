@@ -270,6 +270,7 @@
         "label": "Sensibilidad al petróleo",
         "inline": "sensibilidad al petróleo"
       },
+      "ipos": { "label": "Salidas a bolsa", "inline": "salidas a bolsa" },
       "custom": { "label": "Crea tu filtro", "inline": "tu propio filtro" }
     },
     "more": "Más"

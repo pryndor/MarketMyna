@@ -12,6 +12,7 @@ import DealsCard from './DealsCard'
 import FundRotation from './FundRotation'
 import CardBoard from './CardBoard'
 import HotStocks from './HotStocks'
+import IpoCard from './IpoCard'
 import IndiaFlows from './IndiaFlows'
 import IndiaRatesCard from './IndiaRatesCard'
 import MacroDashboard from './MacroDashboard'
@@ -28,7 +29,7 @@ import { Card, type IconName } from './ui'
 
 type TabId =
   | 'hot_trade' | 'hot_invest' | 'watch' | 'ideas' | 'pulse' | 'rotation' | 'funds' | 'deals' | 'screens' | 'custom' | 'rates'
-  | 'mood' | 'flows' | 'world' | 'valuation' | 'macro' | 'countries' | 'commodities' | 'oil'
+  | 'ipos' | 'mood' | 'flows' | 'world' | 'valuation' | 'macro' | 'countries' | 'commodities' | 'oil'
 
 // Tab names (and the lower-case form for "Showing …") live in locales/<lang>/markets.json under "insights.tabs".
 type Tab = {
@@ -77,6 +78,9 @@ const TABS: Tab[] = [
   // The screen builder: stocks only (coins and ETFs have no fundamentals).
   { id: 'custom', group: 'stocks', section: 'investor', icon: 'pencil', bare: true, markets: ['india', 'us', 'hong_kong', 'china_a'],
     render: (m) => <ScreensCard market={m} builder /> },
+  // New share issues (offer, pricing and listing days); the card says which markets have a list.
+  { id: 'ipos', group: 'stocks', icon: 'calendar', bare: true, except: ['all', 'crypto'],
+    render: (m) => <IpoCard market={m} /> },
   { id: 'rates', group: 'economy', section: 'investor', icon: 'grid', markets: [...INDIA, 'us', 'hong_kong', 'china_a', 'crypto'],
     render: (m) => (INDIA.includes(m) ? <IndiaRatesCard /> : <RatesCard market={m} />) },
   { id: 'mood', group: 'markets', icon: 'radar', markets: ['india', 'us', 'hong_kong', 'china_a', 'crypto'],
@@ -98,9 +102,12 @@ const TABS: Tab[] = [
     render: (m) => <CrudeSensitivity market={INDIA.includes(m) ? 'india' : m} /> },
 ]
 
-// Markets picked under "All markets" (Canada, UK, ...) get the views that
-// don't depend on one market's data.
-const WORLD_VIEWS: TabId[] = ['world', 'macro', 'countries']
+// Markets picked under "All markets" (Canada, UK, ...) get the views that run
+// on any market's listings and live prices (marketmyna/services/live_market.py) plus
+// the ones that don't depend on one market's data. Not here: views built on
+// one exchange's own feeds (deals, ETF screens, rates, flows, valuation).
+const WORLD_VIEWS: TabId[] = ['hot_trade', 'hot_invest', 'watch', 'ideas', 'pulse', 'ipos', 'rotation', 'screens', 'custom',
+  'mood', 'world', 'macro', 'countries', 'commodities', 'oil']
 
 function available(market: string, section: Section | null): Tab[] {
   if (isWorldMarket(market)) return TABS.filter((t) => WORLD_VIEWS.includes(t.id) && shows(section, t.section))

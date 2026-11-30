@@ -26,6 +26,22 @@ const QUARTILE: Record<number, { label: string; tone: 'up' | 'accent' | 'warn' |
 
 const SHOW = 10
 
+/** Volatility quartile in words, the same scale as the fund header's Price swings tile. */
+const SWINGS: Record<number, { label: string; dot: string }> = {
+  1: { label: 'Low', dot: 'bg-up' },
+  2: { label: 'Below average', dot: 'bg-accent' },
+  3: { label: 'Above average', dot: 'bg-warn' },
+  4: { label: 'High', dot: 'bg-down' },
+}
+
+type Period = 'm6' | 'r1' | 'r3' | 'r5'
+const PERIODS: Array<{ key: Period; label: string; weeks: number; hint: string }> = [
+  { key: 'm6', label: '6M', weeks: 26, hint: 'Return over the last 6 months' },
+  { key: 'r1', label: '1Y', weeks: 52, hint: 'Return over the last year' },
+  { key: 'r3', label: '3Y', weeks: 156, hint: 'Annualised return, last 3 years' },
+  { key: 'r5', label: '5Y', weeks: 261, hint: 'Annualised return, last 5 years' },
+]
+
 /** The fund against the other schemes of its SEBI category and plan:
  * where it ranks, which funds it behaves like, and a sortable table. */
 export default function FundPeers({ code, onOpen }: { code: string; onOpen?: (code: string, name: string) => void }) {
@@ -33,6 +49,8 @@ export default function FundPeers({ code, onOpen }: { code: string; onOpen?: (co
   const [error, setError] = useState<string | null>(null)
   const [sort, setSort] = useState<Col>('r3')
   const [all, setAll] = useState(false)
+  const [view, setView] = useState<'compact' | 'detailed'>('compact')
+  const [period, setPeriod] = useState<Period>('r1')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -84,6 +102,11 @@ export default function FundPeers({ code, onOpen }: { code: string; onOpen?: (co
           {COLS.filter((c) => c.key !== 'similarity').map((c) => (
             <RankTile key={c.key} label={c.label} hint={c.hint} rank={data.ranks[c.key as keyof Peers['ranks']] ?? null} fmt={c.fmt} />
           ))}
+          {data.risk_rank_from && (
+            <p className="col-span-full text-[11px] text-faint">
+              This fund started recently, so volatility and drawdown ranks compare every fund from {data.risk_rank_from} only.
+            </p>
+          )}
         </div>
       ) : (
         <p className="rounded-lg bg-canvas px-3 py-2 text-xs text-muted">
@@ -110,10 +133,25 @@ export default function FundPeers({ code, onOpen }: { code: string; onOpen?: (co
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs text-muted">Sort by</span>
-        <Segmented size="sm" value={sort} onChange={(v) => setSort(v as Col)} options={COLS.map((c) => ({ value: c.key, label: c.label }))} />
+        <Segmented
+          size="sm"
+          value={view}
+          onChange={(v) => setView(v as 'compact' | 'detailed')}
+          options={[
+            { value: 'compact', label: 'Compact' },
+            { value: 'detailed', label: 'Detailed' },
+          ]}
+        />
+        {view === 'compact' ? (
+          <Segmented size="sm" value={period} onChange={(v) => setPeriod(v as Period)} options={PERIODS.map((p) => ({ value: p.key, label: p.label }))} />
+        ) : (
+          <Segmented size="sm" value={sort} onChange={(v) => setSort(v as Col)} options={COLS.map((c) => ({ value: c.key, label: c.label }))} />
+        )}
       </div>
 
+      {view === 'compact' ? (
+        <CompactTable rows={data.rows} period={period} all={all} onOpen={onOpen} />
+      ) : (
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px] text-sm">
           <thead>
@@ -135,15 +173,116 @@ export default function FundPeers({ code, onOpen }: { code: string; onOpen?: (co
           </tbody>
         </table>
       </div>
+      )}
       {rows.length > SHOW && (
         <button type="button" className="text-xs text-accent-fg hover:underline" onClick={() => setAll((v) => !v)}>
           {all ? `Show top ${SHOW}` : `Show all ${rows.length} funds`}
         </button>
       )}
       <p className="text-[12px] text-faint">
-        From each fund's officially published NAV history. 3Y and 5Y are annualised; risk is measured over 3 years. {data.note}
+        From each fund's officially published NAV history. 3Y and 5Y are annualised; risk is measured over 3 years.
+        Expense ratio is the plan's total yearly fee as published by AMFI. {data.note}
       </p>
     </section>
+  )
+}
+
+/** Fund, price swings, return for the chosen period with its trend line, and
+ * expense ratio. This fund first, then the rest by that return. */
+function CompactTable({
+  rows,
+  period,
+  all,
+  onOpen,
+}: {
+  rows: FundPeerRow[]
+  period: Period
+  all: boolean
+  onOpen?: (code: string, name: string) => void
+}) {
+  const p = PERIODS.find((x) => x.key === period)!
+  const others = rows
+    .filter((r) => !r.is_self)
+    .sort((a, b) => (b[period] ?? -Infinity) - (a[period] ?? -Infinity))
+  const self = rows.find((r) => r.is_self)
+  const list = [...(self ? [self] : []), ...(all ? others : others.slice(0, SHOW - 1))]
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[560px] text-sm">
+        <thead>
+          <tr className="text-start text-[11px] text-faint">
+            <th className="py-1.5 pe-2 font-medium">Fund</th>
+            <th className="py-1.5 pe-2 font-medium" title="How much the NAV swings, against the category (our measure, not the SEBI riskometer)">
+              Price swings
+            </th>
+            <th className="py-1.5 pe-2 text-end font-medium" title={p.hint}>
+              Return {p.label}
+            </th>
+            <th className="py-1.5 pe-2 font-medium">
+              <span className="sr-only">Trend</span>
+            </th>
+            <th className="py-1.5 text-end font-medium" title="Total expense ratio of this plan, % a year">
+              Expense ratio
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {list.map((r) => {
+            const v = r[period]
+            const sw = r.swings ? SWINGS[r.swings] : null
+            return (
+              <tr key={r.code} className={cx(r.is_self && 'bg-accent-soft/60')}>
+                <td className="max-w-[18rem] py-2 pe-2">
+                  {r.is_self || !onOpen ? (
+                    <span className={cx('block truncate', r.is_self && 'font-semibold')} title={r.name}>
+                      {shortName(r.name)}
+                      {r.is_self && <span className="ms-1.5 text-[11px] font-normal text-accent-fg">this fund</span>}
+                    </span>
+                  ) : (
+                    <button type="button" className="block max-w-full truncate text-start hover:text-accent-fg" title={r.name} onClick={() => onOpen(r.code, r.name)}>
+                      {shortName(r.name)}
+                    </button>
+                  )}
+                </td>
+                <td className="py-2 pe-2 text-xs whitespace-nowrap">
+                  {sw ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className={cx('h-2 w-2 rounded-full', sw.dot)} />
+                      {sw.label}
+                    </span>
+                  ) : (
+                    <span className="text-faint">—</span>
+                  )}
+                </td>
+                <td className={cx('tabular py-2 pe-2 text-end', v == null ? 'text-faint' : v >= 0 ? 'text-up' : 'text-down')}>
+                  {v == null ? '—' : pct(v, 1)}
+                </td>
+                <td className="py-2 pe-2">
+                  <Spark points={r.spark ?? []} weeks={p.weeks} />
+                </td>
+                <td className="tabular py-2 text-end">{r.ter == null ? <span className="text-faint">—</span> : `${num(r.ter, 2)}%`}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** Small NAV trend line over the chosen period; green when it ended higher. */
+function Spark({ points, weeks }: { points: number[]; weeks: number }) {
+  const part = points.slice(-weeks - 1)
+  if (part.length < 3) return <span className="block h-6 w-24" />
+  const lo = Math.min(...part)
+  const hi = Math.max(...part)
+  const span = hi - lo || 1
+  const d = part.map((v, i) => `${((i / (part.length - 1)) * 96).toFixed(1)},${(22 - ((v - lo) / span) * 20).toFixed(1)}`).join(' ')
+  const up = part[part.length - 1] >= part[0]
+  return (
+    <svg viewBox="0 0 96 24" className={cx('h-6 w-24', up ? 'text-up' : 'text-down')} aria-hidden="true">
+      <polyline points={d} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
   )
 }
 

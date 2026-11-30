@@ -17,8 +17,12 @@ The package is published to [PyPI](https://pypi.org/project/marketmyna/) by
 1. Set the new version in `pyproject.toml` and `marketmyna/__init__.py`
    (`tests/test_packaging.py` checks they match).
 2. Push the change, then a matching tag: `git tag v0.2.1 && git push origin v0.2.1`.
-3. The workflow builds the frontend into the package, installs and starts it,
-   uploads it to PyPI and creates the GitHub release.
+3. The workflow builds the frontend into the package and the Linux AppImage
+   (`packaging/appimage/build.sh`), starts both, uploads the package to PyPI and
+   creates the GitHub release (wheel, sdist, AppImage, `SHA256SUMS`).
+   "Run workflow" on the Publish workflow builds and checks without uploading.
+4. Arch Linux: update `packaging/arch/PKGBUILD` and push it to the AUR
+   (steps in `packaging/arch/README.md`).
 
 A version can be uploaded to PyPI only once, so every fix needs a new version.
 Build locally with `pip install build && python .github/build_package.py`.

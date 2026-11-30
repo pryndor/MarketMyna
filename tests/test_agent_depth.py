@@ -43,7 +43,11 @@ def test_full_runs_fundamentals_before_the_decision(monkeypatch):
     orch = AgentOrchestrator(backend=NoModel())
     orch._agents = {name: Stage(name) for name in orch._agents}
     orch.run("TCS", "india", mode="full")
-    assert seen == ["technical", "risk", "news", "sentiment", "fundamentals", "decision"]
+    # risk, news, sentiment and fundamentals run side by side, so only the
+    # dependencies are fixed: technical first, news after risk, decision last.
+    assert sorted(seen) == sorted(["technical", "risk", "news", "sentiment", "fundamentals", "decision"])
+    assert seen[0] == "technical" and seen[-1] == "decision"
+    assert seen.index("risk") < seen.index("news")
 
 
 def _patch_sources(monkeypatch, fin=None, val=None, est=None):

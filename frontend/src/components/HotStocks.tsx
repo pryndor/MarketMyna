@@ -27,7 +27,7 @@ const COPY: Record<Section, { title: string; loading: string[] }> = {
   },
 }
 
-/** Hot stocks for the login area: today's tradeable moves for traders,
+/** Hot stocks for each area: today's tradeable moves for traders,
  * businesses being re-priced (with fundamentals behind them) for investors. */
 export default function HotStocks({ market, area }: { market: string; area: Section }) {
   // Trader boards are re-ranked on live prices; investor boards keep their

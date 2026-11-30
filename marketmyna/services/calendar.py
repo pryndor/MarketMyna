@@ -68,6 +68,8 @@ EVENT_TYPES = [
      "fund flows into or out of the stocks added or removed."),
     ("clock_change", "markets", "US clock changes", "US daylight saving starts or ends: the US session moves an "
      "hour in India and the rest of Asia."),
+    ("ipo", "markets", "IPOs", "New share issues: when the offer opens and closes and the listing day, for India "
+     "(main board and SME), the US (expected pricing day), China A (subscription day), Australia and the UK."),
     ("custom", "mine", "My own events", "Dates you add yourself: SIP day, IPO listing, AGM, results you are "
      "waiting for, a bill due - one-off or repeating every month / year."),
 ]
@@ -405,7 +407,8 @@ def digest(events: list[dict], economic: Optional[list[dict]] = None, custom: Op
             lines.append(f"• {e['symbol']}: {e['label']} {_when(e)}{extra}{detail}")
         if len(events) > 25:
             lines.append(f"…and {len(events) - 25} more (open Watchlist → Upcoming events)")
-    markets = [e for e in economic or [] if e.get("kind") == "market"]
+    ipos = [e for e in economic or [] if e.get("key") == "ipo"]
+    markets = [e for e in economic or [] if e.get("kind") == "market" and e.get("key") != "ipo"]
     economic = [e for e in economic or [] if e.get("kind") != "market"]
     if markets:
         if lines:
@@ -419,6 +422,15 @@ def digest(events: list[dict], economic: Optional[list[dict]] = None, custom: Op
             if e.get("exposure") and e.get("key") in ("market_holiday", "short_day"):
                 shown = ", ".join(e["exposure"][:6]) + (f" +{len(e['exposure']) - 6} more" if len(e["exposure"]) > 6 else "")
                 lines.append(f"  Your stocks there: {shown}")
+    if ipos:
+        if lines:
+            lines.append("")
+        lines.append("IPOs")
+        for e in ipos[:12]:
+            note = f" - {e['note']}" if e.get("note") else ""
+            lines.append(f"• {e['title']}: {_when(e)}{note}")
+        if len(ipos) > 12:
+            lines.append(f"…and {len(ipos) - 12} more (open Markets → IPOs)")
     if economic:
         if lines:
             lines.append("")
@@ -458,10 +470,17 @@ def _markets(start: date, days: int) -> list[dict]:
     try:
         from . import market_calendar
 
-        return market_calendar.collect(start, days)["events"]
+        events = market_calendar.collect(start, days)["events"]
     except Exception as exc:
         logger.info("Market calendar failed: %s", exc)
-        return []
+        events = []
+    return events + _ipos(start, days)
+
+
+def _ipos(start: date, days: int) -> list[dict]:
+    from . import ipo_calendar
+
+    return ipo_calendar.events(start, days)  # never raises
 
 
 def _tz(settings: dict) -> ZoneInfo:

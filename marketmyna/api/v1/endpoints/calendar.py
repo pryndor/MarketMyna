@@ -110,7 +110,10 @@ def upcoming_events(days: int = Query(default=30, ge=1, le=120), config=Depends(
     today = datetime.now(ZoneInfo(tz)).date()
     econ = econ_calendar.collect(today, days)
     markets = market_calendar.collect(today, days)
-    econ["events"] = sorted(econ["events"] + markets["events"], key=lambda e: (e["date"], e["time"] or "", e["title"]))
+    from marketmyna.services.calendar import _ipos
+
+    econ["events"] = sorted(econ["events"] + markets["events"] + _ipos(today, days),
+                            key=lambda e: (e["date"], e["time"] or "", e["title"]))
     econ["warnings"] += markets["warnings"]
     for e in econ["events"]:
         e["local_time"] = econ_calendar.local_time(e, tz)

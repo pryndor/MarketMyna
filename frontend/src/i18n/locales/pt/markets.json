@@ -270,6 +270,7 @@
         "label": "Sensibilidade ao petróleo",
         "inline": "sensibilidade ao petróleo"
       },
+      "ipos": { "label": "IPOs", "inline": "IPOs" },
       "custom": { "label": "Monte seu filtro", "inline": "seu próprio filtro" }
     },
     "more": "Mais"

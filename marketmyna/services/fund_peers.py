@@ -105,14 +105,26 @@ def _ret(s: pd.Series, years: float) -> Optional[float]:
     return (growth ** (1 / years) - 1) * 100 if years > 1 else (growth - 1) * 100
 
 
+def spark(s: Optional[pd.Series], years: int = 5) -> list[float]:
+    """Weekly NAV for the trend line, last `years`, scaled to 100 at the start
+    (one decimal) so 34 funds' lines stay a small payload."""
+    if s is None or len(s) < 2:
+        return []
+    part = s[s.index >= s.index[-1] - pd.DateOffset(years=years)]
+    weekly = part.resample("W").last().dropna()
+    if len(weekly) < 2 or weekly.iloc[0] <= 0:
+        return []
+    return [round(float(v), 1) for v in weekly / weekly.iloc[0] * 100]
+
+
 def metrics(s: Optional[pd.Series]) -> dict:
-    out = {"r1": None, "r3": None, "r5": None, "volatility": None, "drawdown": None, "sharpe": None,
+    out = {"m6": None, "r1": None, "r3": None, "r5": None, "volatility": None, "drawdown": None, "sharpe": None,
            "since": None, "nav": None}
     if s is None or len(s) < 30:
         return out
     out["nav"] = _f(s.iloc[-1])
     out["since"] = s.index[0].strftime("%Y-%m-%d")
-    out["r1"], out["r3"], out["r5"] = _ret(s, 1), _ret(s, 3), _ret(s, 5)
+    out["m6"], out["r1"], out["r3"], out["r5"] = _ret(s, 0.5), _ret(s, 1), _ret(s, 3), _ret(s, 5)
     last3 = s[s.index >= s.index[-1] - pd.DateOffset(years=3)]
     daily = last3.pct_change().dropna()
     if len(daily) > 60:
@@ -123,6 +135,20 @@ def metrics(s: Optional[pd.Series]) -> dict:
         basis = out["r3"] if out["r3"] is not None else out["r1"]
         if basis is not None and vol > 0:
             out["sharpe"] = (basis - RISK_FREE) / vol
+    return out
+
+
+def risk_since(s: Optional[pd.Series], since: pd.Timestamp) -> dict:
+    """Volatility and drawdown from `since` only, so a young fund is ranked
+    against its peers over the same months rather than their 3 years."""
+    out = {"volatility": None, "drawdown": None}
+    if s is None:
+        return out
+    part = s[s.index >= since]
+    daily = part.pct_change().dropna()
+    if len(daily) > 60:
+        out["volatility"] = float(daily.std() * math.sqrt(TRADING_DAYS) * 100)
+        out["drawdown"] = float(((part / part.cummax()) - 1).min() * 100)
     return out
 
 
@@ -214,6 +240,14 @@ def compare(code: str, rows: Optional[list[dict]] = None, fetch: NavFetch = mf_n
     except Exception:
         pass
 
+    try:
+        from . import fund_ter
+
+        fees = fund_ter.table()
+    except Exception as exc:
+        logger.info("Fund peers: expense ratios unavailable: %s", exc)
+        fees, fund_ter = {}, None
+
     out_rows = []
     for p in peers:
         c = str(p["symbol"])
@@ -228,19 +262,41 @@ def compare(code: str, rows: Optional[list[dict]] = None, fetch: NavFetch = mf_n
                 overlap = None
         out_rows.append({"code": c, "name": p["name"], "amc": p.get("amc"), "is_self": c == str(code),
                          **m, "similarity": 1.0 if c == str(code) else similarity(mine, series.get(c)),
-                         "overlap": overlap})
+                         "overlap": overlap, "spark": spark(series.get(c)),
+                         "ter": ((fund_ter.for_row(p, fees) or {}).get("ter") if fund_ter and fees else None)})
     out_rows.sort(key=lambda r: (r["r3"] is None, -(r["r3"] or 0), -(r["r1"] or 0)))
 
     ranks = {}
-    for key, higher in (("r1", True), ("r3", True), ("r5", True), ("volatility", False), ("drawdown", True),
-                        ("sharpe", True)):
+    for key, higher in (("r1", True), ("r3", True), ("r5", True), ("sharpe", True)):
         ranks[key] = _rank([(r["code"], r[key]) for r in out_rows], str(code), higher)
+    # Risk ranks: a fund younger than 3 years is compared with its peers over
+    # its own life (same months for all), not its months against their 3 years.
+    risk_from = None
+    if mine is not None and len(mine) and mine.index[0] > mine.index[-1] - pd.DateOffset(years=3) + pd.Timedelta(days=7):
+        risk_from = mine.index[0]
+    for key, higher in (("volatility", False), ("drawdown", True)):
+        if risk_from is None:
+            values = [(r["code"], r[key]) for r in out_rows]
+        else:
+            values = [(r["code"], risk_since(series.get(r["code"]), risk_from)[key]) for r in out_rows]
+        ranks[key] = _rank(values, str(code), higher)
+    # Price swings in words for every row: volatility quartile among the rows
+    # (1 = calmest). The fund itself takes its rank's quartile, which a young
+    # fund gets over the same months as everyone else.
+    vols = sorted(r["volatility"] for r in out_rows if r["volatility"] is not None)
+    for r in out_rows:
+        v = r["volatility"]
+        r["swings"] = (None if v is None or len(vols) < 3
+                       else min(4, 1 + sum(1 for x in vols if x < v) * 4 // len(vols)))
+        if r["is_self"]:
+            r["swings"] = (ranks.get("volatility") or {}).get("quartile")
     closest = sorted((r for r in out_rows if not r["is_self"] and r["similarity"] is not None),
                      key=lambda r: -r["similarity"])[:3]
     return {
         "status": "ok", "code": str(code), "name": row["name"],
         "category": row.get("sector"), "group": row.get("category"), "plan": row.get("plan"),
         "count": len(out_rows), "ranks": ranks, "rows": out_rows,
+        "risk_rank_from": risk_from.strftime("%Y-%m-%d") if risk_from is not None else None,
         "closest": [{"code": r["code"], "name": r["name"], "similarity": r["similarity"]} for r in closest],
         "risk_free": RISK_FREE,
         "note": "Same SEBI category and plan, growth option, one scheme per fund house. Past returns don't predict future ones.",

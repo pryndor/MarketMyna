@@ -113,6 +113,12 @@ MARKET_INDICES = {
     "china_a": [("000001.SS", "Shanghai Composite"), ("399001.SZ", "Shenzhen Component")],
     "hong_kong": [("^HSI", "Hang Seng")],
     "crypto": [("BTC-USD", "Bitcoin"), ("ETH-USD", "Ethereum")],
+    # Markets under "All markets"
+    "canada": [("^GSPTSE", "S&P/TSX Composite")],
+    "uk": [("^FTSE", "FTSE 100")],
+    "australia": [("^AXJO", "S&P/ASX 200")],
+    "singapore": [("^STI", "Straits Times")],
+    "israel": [("TA35.TA", "TA-35")],
 }
 
 

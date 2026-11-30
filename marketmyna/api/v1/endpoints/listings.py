@@ -98,6 +98,11 @@ def list_instruments(
         limit=limit,
     )
     result["sources"] = [s for s in store.status() if s["source"] in store.keys_for(market)]
+    # Warning flags per row on screen (marketmyna/services/risk_flags.py). Copies:
+    # the rows belong to the shared listing cache.
+    from marketmyna.services.risk_flags import assess
+
+    result["rows"] = [{**r, "risk": assess(r)} if r.get("type") != "mf" else r for r in result["rows"]]
     return result
 
 
@@ -482,6 +487,31 @@ def mutual_fund_cost(scheme_code: int) -> dict:
         raise HTTPException(status_code=504, detail=str(exc))
 
 
+@router.get("/listings/mf/{scheme_code}/expense")
+def mutual_fund_expense(scheme_code: int) -> dict:
+    """Total expense ratio of the scheme's plan, and both plans side by side."""
+    from marketmyna.services import fund_ter
+    from marketmyna.utils.deadline import call_with_deadline
+
+    try:
+        return call_with_deadline(fund_ter.build, 60, str(scheme_code))
+    except TimeoutError as exc:
+        raise HTTPException(status_code=504, detail=str(exc))
+
+
+@router.get("/listings/mf/{scheme_code}/scorecard")
+def mutual_fund_scorecard(scheme_code: int) -> dict:
+    """Six plain facts about the fund (consistency, losses, swings, worst fall,
+    risk-adjusted, fee). Not a rating."""
+    from marketmyna.services import fund_scorecard
+    from marketmyna.utils.deadline import call_with_deadline
+
+    try:
+        return call_with_deadline(fund_scorecard.build, 100, str(scheme_code))
+    except TimeoutError as exc:
+        raise HTTPException(status_code=504, detail=str(exc))
+
+
 @router.get("/listings/mf/{scheme_code}/overlap")
 def mutual_fund_overlap(scheme_code: int, other: int = Query(...)) -> dict:
     """Stocks two funds hold in common and how much of the money that is."""
@@ -624,8 +654,8 @@ def run_custom_screen(body: CustomScreenIn) -> dict:
     from marketmyna.utils.deadline import call_with_deadline
 
     market = _market(body.market)
-    if market not in ("india", "us", "hong_kong", "china_a"):
-        raise HTTPException(status_code=400, detail="Custom screens cover India, US, Hong Kong and China A")
+    if market not in ("india", "us", "hong_kong", "china_a", "canada", "uk", "australia", "singapore", "israel"):
+        raise HTTPException(status_code=400, detail="Custom screens are not available for this market")
     try:
         return call_with_deadline(screens.run_custom, 90, market, [r.model_dump() for r in body.rules], body.sectors,
                                   body.sort, body.descending, body.columns, body.large_only)
@@ -657,6 +687,6 @@ def run_screen(key: str, market: str = Query(default="india"), asset: str = Quer
 
     if key not in PRESETS:
         raise HTTPException(status_code=404, detail=f"Unknown screen '{key}'")
-    if market not in ("india", "us", "hong_kong", "china_a"):
-        raise HTTPException(status_code=400, detail="Screens cover India, US, Hong Kong, China A and crypto")
+    if market not in ("india", "us", "hong_kong", "china_a", "canada", "uk", "australia", "singapore", "israel"):
+        raise HTTPException(status_code=400, detail="Screens are not available for this market")
     return call_with_deadline(run, 90, key, market)

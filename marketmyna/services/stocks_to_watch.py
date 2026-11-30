@@ -43,7 +43,7 @@ from ..core.numbers import finite as _f
 
 logger = logging.getLogger(__name__)
 
-MARKETS = ("india", "us", "china_a", "hong_kong")
+MARKETS = ("india", "us", "china_a", "hong_kong", "canada", "uk", "australia", "singapore", "israel")
 PERIODS = ("day", "week", "month", "ideas")
 UNIVERSE = 300
 TOP = 20
@@ -402,7 +402,7 @@ def mark_new(market: str, boards: list[dict], today: date | None = None, store: 
 def build(market: str, period: str, rows: list[dict] | None = None, fetch: History = _yahoo_history,
           info_fetch=None, live: dict | None = None, today: date | None = None) -> dict:
     from .analysis_run import yahoo_symbol
-    from .live_market import market_day, merge
+    from .live_market import listing_units, market_day, merge
 
     if rows is None:
         from ..data.listings import get_store
@@ -413,7 +413,8 @@ def build(market: str, period: str, rows: list[dict] | None = None, fetch: Histo
         rows = merge(rows, quotes)
     universe = _universe(market, rows)
     ysym = {r["symbol"]: yahoo_symbol(r["symbol"], market) for r in universe}
-    history = _history_for(market, list(ysym.values()), fetch)
+    history = listing_units(market, _history_for(market, list(ysym.values()), fetch),
+                            {ysym[r["symbol"]]: r.get("price") for r in universe})
     today = today or market_day(market)
 
     items: list[tuple[dict, dict]] = []

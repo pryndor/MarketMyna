@@ -2,7 +2,7 @@
 cash and interest-income numbers.
 
 Owner's rule: no verdict. We never call a stock halal / haram / compliant
-or pass / fail. The business gets a factual tag (see src/data/shariah.py)
+or pass / fail. The business gets a factual tag (see marketmyna/data/shariah.py)
 and each ratio is shown with the reference levels index providers use, so
 the investor can decide:
       interest-bearing debt          vs 33% (stricter 30%) of average market cap
@@ -135,7 +135,15 @@ def _build(symbol: str, market: str) -> dict:
         info = ticker.info or {}
     except Exception as exc:
         logger.info("Ethical screen info for %s failed: %s", symbol, exc)
-    name = info.get("longName") or info.get("shortName") or symbol
+    # Our own listing knows an ETF / fund even when the feed leaves quoteType out.
+    listed: dict = {}
+    try:
+        from marketmyna.data.listings import get_store
+
+        listed = next((r for r in get_store().rows(market) if r.get("symbol") == symbol), None) or {}
+    except Exception as exc:
+        logger.info("Ethical screen listing lookup for %s failed: %s", symbol, exc)
+    name = info.get("longName") or info.get("shortName") or listed.get("name") or symbol
     base = {
         "symbol": symbol,
         "market": market,
@@ -147,7 +155,7 @@ def _build(symbol: str, market: str) -> dict:
     }
 
     # Funds: the mandate decides, not balance-sheet ratios.
-    if info.get("quoteType") in ("ETF", "MUTUALFUND"):
+    if info.get("quoteType") in ("ETF", "MUTUALFUND") or listed.get("type") in ("etf", "mf"):
         status, reason = screen_row({"symbol": symbol, "name": name, "market": market, "type": "etf"})
         return {
             **base,
@@ -160,6 +168,8 @@ def _build(symbol: str, market: str) -> dict:
     inc_df = ticker.income_stmt
     periods = _periods(bal_df, inc_df)
     if not info.get("sector") and not info.get("marketCap") and not periods:
+        if listed.get("series") in ("RR", "IV"):  # NSE series for REITs and InvITs
+            raise ValueError(f"{name} is a REIT / InvIT: it files trust accounts, not the company statements this screen reads")
         # Yahoo throttles or has no coverage - fail rather than cache an empty screen.
         raise RuntimeError(f"No financial data for {symbol} right now - try again shortly")
 

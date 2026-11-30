@@ -1,7 +1,8 @@
 import { apiClient } from './client'
 
-/** How this copy was installed: a git checkout, a release zip, or pipx / pip. */
-export type InstallKind = 'source' | 'zip' | 'package'
+/** How this copy was installed: a git checkout, a release zip, pipx / pip,
+ * the Linux AppImage or the Arch Linux (AUR) package. */
+export type InstallKind = 'source' | 'zip' | 'package' | 'appimage' | 'aur'
 
 /** A git checkout's commit against GitHub's main branch. */
 export interface CodeStatus {
