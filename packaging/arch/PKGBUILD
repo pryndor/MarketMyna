@@ -21,8 +21,8 @@ options=('!strip' '!debug')
 source=("MarketMyna-$pkgver-x86_64.AppImage::$url/releases/download/v$pkgver/MarketMyna-x86_64.AppImage"
         "LICENSE-$pkgver::https://raw.githubusercontent.com/pryndor/MarketMyna/v$pkgver/LICENSE")
 noextract=("MarketMyna-$pkgver-x86_64.AppImage")
-sha256sums=('SKIP'
-            'SKIP')
+sha256sums=('12a405d7cb2d646e883cb4253e46b298042f6991b0c313ae5a8c7fd60ddb900f'
+            'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30')
 
 prepare() {
   cd "$srcdir"
