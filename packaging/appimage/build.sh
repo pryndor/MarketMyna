@@ -49,7 +49,8 @@ python="AppDir/opt/python$PY/bin/python$PY"
 "$python" -c "import marketmyna, marketmyna.api.app; print('MarketMyna', marketmyna.__version__, 'installed')"
 
 # 3. Our launcher, desktop entry and icon in place of Python's.
-rm -f AppDir/*.desktop AppDir/*.png AppDir/*.svg AppDir/.DirIcon AppDir/usr/share/metainfo/*.xml
+# (AppRun is a symlink into Python's bin/ there: remove it, or cp writes through it.)
+rm -f AppDir/AppRun AppDir/*.desktop AppDir/*.png AppDir/*.svg AppDir/.DirIcon AppDir/usr/share/metainfo/*.xml
 rm -f AppDir/usr/share/applications/*.desktop
 cp "$HERE/AppRun" AppDir/AppRun
 chmod +x AppDir/AppRun
